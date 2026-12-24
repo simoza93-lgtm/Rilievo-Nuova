@@ -70,7 +70,7 @@ label.tb:has(input:checked){color:var(--acc);background:var(--accbg)}
 .sezv.scuro{--ink:#e7eaf1;--wP:#f1f3f8;--wall:#2f3542;--cv:#171a21;--mut:#99a1b2;background:#171a21}
 .sezmini svg{width:100%;height:100%;display:block}
 #bPamb{position:absolute;top:62px;right:8px;z-index:6;width:40px;height:40px;padding:0;border-radius:12px;background:var(--card);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.12);color:var(--mut,#888);display:flex;align-items:center;justify-content:center}
-#bPamb.on{color:var(--acc)} #bPamb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#bPamb.on{color:var(--acc)} #bPamb.segno::after{content:'';position:absolute;top:-5px;right:-5px;width:16px;height:16px;border-radius:50%;background:var(--bad);border:2px solid var(--card)} #bPamb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 @media(min-width:701px){body.full.hassel #bPamb{right:calc(min(380px,44vw) + 14px)}}
 body.sidoff #sidecol{display:none!important} body.sidoff .cols,body.full.sidoff .cols{grid-template-columns:minmax(0,1fr)}
 #vrot svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -207,6 +207,7 @@ body.full #sidecol .card{margin-bottom:8px}
 #inkcol button{width:48px;height:48px;padding:0;border:3px solid transparent;border-radius:50%;background:none;display:grid;place-items:center} #inkcol button.on{border-color:var(--acc)} #inkcol i{width:26px;height:26px;border-radius:50%;pointer-events:none}
 #qpan{position:fixed;right:10px;top:76px;z-index:55;width:min(340px,calc(100vw - 20px));max-height:calc(100vh - 90px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 36px rgba(0,0,0,.28);padding:14px 16px}
 #qpan h2{font-size:19px;margin:0 0 6px} #qpan p{margin:6px 0 10px} #qpan button{display:block;width:100%;min-height:50px;margin:8px 0 0;text-align:left;font-size:16px} #qpan button.pri{text-align:center;font-weight:700} #qpan button.su{outline:3px solid #ff3d8b}
+#qpan .curiga button{width:auto;margin:0}
 @media(max-width:700px){#qpan{top:auto;bottom:10px;left:10px;width:auto;max-height:48vh}}
 .curiga{display:flex;gap:8px;align-items:center} .curiga span{flex:1} .curiga button{min-height:44px;flex:0 0 auto} .cutasti{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center} .cutasti .mut{width:100%;font-size:13px} .cutasti button{min-height:44px}
 /* tastierino: colonna a destra (chi scrive con la destra non copre la pianta), la pianta accanto resta viva; in verticale sta sotto */
@@ -3513,9 +3514,9 @@ function bindCanvas() {
       // tocco: con un angolo già fissato chiude la finestra; altrimenti seleziona l'elemento e, se non c'è niente, fissa il primo angolo
       // il secondo punto chiude la finestra se cade sul vuoto o dentro un ambiente; se cade su un muro, una scala, una nota… seleziona quello
       if (ui.winA) { if (Math.hypot(p[0] - ui.winA[0], p[1] - ui.winA[1]) <= 8) { ui.winA = null; winShow(null); return; }
-        const A = ui.winA; ui.winA = null; hit(p); if (!ui.sel || ui.sel.k === 'r') winSelect(A, p); else winShow(null); return; }
+        const A = ui.winA; ui.winA = null; if (hit(p)) return winShow(null); if (!ui.sel || ui.sel.k === 'r') winSelect(A, p); else winShow(null); return; }
       // il primo punto sul vuoto, o dentro un ambiente con mouse o penna (si vede il rettangolo che segue), fissa il primo angolo
-      hit(p); if (!ui.sel || (ui.sel.k === 'r' && w0.pt !== 'touch')) { ui.winA = p; winShow(p, [p[0] + 1, p[1] + 1]);
+      if (hit(p)) return; if (!ui.sel || (ui.sel.k === 'r' && w0.pt !== 'touch')) { ui.winA = p; winShow(p, [p[0] + 1, p[1] + 1]);
         if (!ui.sel) toast('Primo angolo della selezione: tocca l\'altro angolo (verso destra: solo ciò che sta tutto dentro; verso sinistra: anche ciò che tocca).'); }
       return; }
     if (inclTap) { const q = inclTap; inclTap = null; if (pan && !pan.moved) { pan = null; if (Scrivi.presa()) Scrivi.tocca(q); else if (ui.alli) alliPick(q); else inclPick(q); return; } }
@@ -4419,7 +4420,10 @@ function closedByShortWalls(pl, c) {
     else if (Math.min(I.b.y, y1) - Math.max(I.a.y, y0) > 0.02 && (Math.abs(I.a.x - x0) <= h || Math.abs(I.a.x - x1) <= h)) ws.push(I); });
   return ws.length >= 3 && ws.every(I => I.len <= 1.0);
 }
+// il tocco sul nome di una stanza senza m²: si spiega perché (dito largo: 36 px)
+function senzaMq(p) { if (!piano().cuore || !ui.labels) return null; const r = (piano().rooms || []).find(r => { const c = G.comps[r._c]; return c && c.room && !c.det && Math.hypot(SX(c.label[0]) - p[0], SY(c.label[1]) - p[1]) < 36; }); return r ? r.cn : null; }
 function hit(p) {
+  if (piano().cuore) Scrivi.spiega(null);
   purgeNotes();
   const fp = pinAt(p); if (fp) { openFoto(fp); return; }
   const qd = dimAt(p); if (qd) { ui.sel = {k:'q', id:qd.d.id}; draw(); renderSide(); return; }
@@ -4446,7 +4450,7 @@ function hit(p) {
     else if (s0 && s0.k === 'm') { s0.w = s0.w.includes(best.id) ? s0.w.filter(x => x !== best.id) : s0.w.concat(best.id);
       const n = s0.w.length + s0.s.length + s0.n.length + s0.q.length + (s0.i || []).length; if (!n) ui.sel = null; else if (n === 1 && s0.w.length) ui.sel = {k:'w', id:s0.w[0]}; }
     else ui.sel = {k:'w', id:best.id}; }
-  else { const c = G.compAt(wx, wy), r = c >= 0 && G.comps[c].rec; ui.sel = r ? {k:'r', id:r.id} : null; }
+  else { const c = G.compAt(wx, wy), r = c >= 0 && G.comps[c].rec, n = r && senzaMq(p); if (n && n === r.cn) { ui.sel = null; draw(); renderSide(); Scrivi.spiega(n); return true; } ui.sel = r ? {k:'r', id:r.id} : null; }
   draw(); renderSide();
 }
 
@@ -4779,7 +4783,9 @@ function renderMsgs() {
   const el = $('#msgs'); if (!el) return;
   const m = x => `<div class="msg ${x.c}" ${x.w ? `data-selw="${x.w}"` : ''}>${esc(x.t)}</div>`;
   const list = [...G.errs.map(x => ({...x, c:'e'})), ...G.warns.map(x => ({...x, c:'w'}))];
-  if (piano().cuore && piano().walls.length) { el.innerHTML = '<div class="cardh">Controlli</div>' + Scrivi.avvisi() + list.map(m).join(''); return; }
+  const cu = piano().cuore && piano().walls.length, av = cu ? Scrivi.avvisi() : '', pb = $('#bPamb');   // a schermo intero i Controlli sono chiusi: il segno rosso sul pulsante dice che c'è qualcosa
+  if (pb) pb.classList.toggle('segno', cu ? list.length > 0 || Scrivi.daControllare(av) : false);
+  if (cu) { el.innerHTML = '<div class="cardh">Controlli</div>' + av + list.map(m).join(''); return; }
   el.innerHTML = `<div class="cardh">Controlli</div>` + (piano().walls.length ? (list.map(m).join('') || '<div class="msg o">Nessuna incongruenza evidente.</div>') : '<div class="mut">Ancora nessun muro.</div>');
 }
 function setW(w, path, v) { const ps = path.split('.'); if (ps[0] === 'ap') { const x = w.ap.find(y => y.id === ps[1]); if (x) { x[ps[2]] = v;
@@ -5110,7 +5116,7 @@ document.addEventListener('click', e => {
   const ng = e.target.closest('[data-ng]'); if (ng && ui.sel) { const n = (pl.notes || []).find(x => x.id === ui.sel.id); if (n) { pushUndo(); undemo(); n.g = +ng.dataset.ng; draw(); renderSide(); save(); } return; }
   if (id === 'bDelN') { pushUndo(); pl.notes = (pl.notes || []).filter(n => !(ui.sel && n.id === ui.sel.id)); ui.sel = null; draw(); renderSide(); save(); return; }
   if (id === 'bFit') { fit(); draw(); return; }
-  if (id === 'bPamb') return setPamb(!ui.pamb);
+  if (id === 'bPamb') { if (ui.full && !ui.sel && e.target.closest('.segno')) return Scrivi.spiega(''); return setPamb(!ui.pamb); }
   { const g = e.target.closest('[data-sezgo],[data-sezgo2]'); if (g) { ui.sezK = +(g.dataset.sezgo ?? g.dataset.sezgo2); return vai('sez'); }
     if (e.target.closest('[data-sezscr]')) { const d = sezDati(ui.sezK || 0); download(fileBase() + '_Sezione_' + ascii(d.nome.replace(/\u2013/g, '-')).replace(/[^A-Za-z0-9_-]+/g, '-') + '.scr', genScriptSez(d, d.nome), 'text/plain'); return; }
     if (e.target.closest('[data-sezfit]')) { if (ui.sezFit) ui.sezFit(); return; }
