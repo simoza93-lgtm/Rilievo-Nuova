@@ -1,0 +1,229 @@
+// Nuovo cuore del rilievo (prototipo). Ogni tratto di muri in linea è una sola linea incognita; le misure legano le facce interne.
+// Nessun muro viene unito, tolto o spezzato qui dentro: quando una misura non torna si elencano i muri che possono avere un dente.
+const Cuore = (() => {
+  const TH = {P: 0.30, T: 0.10, W: 0.05, S: 0.02}, TOL = 0.03, EPS = 0.02;
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], dot = (a, b) => a[0] * b[0] + a[1] * b[1], len = a => Math.hypot(a[0], a[1]), dist = (a, b) => len(sub(a, b));
+  const norm = (a, b) => { const e = sub(b, a), L = len(e) || 1; return [e[0] / L, e[1] / L]; };
+  const suSeg = (p, a, b) => { const e = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), e) / (dot(e, e) || 1))), q = [a[0] + t * e[0], a[1] + t * e[1]]; return {t, q, d: dist(p, q)}; };
+
+  /* ---- dallo schizzo ai muri semplici, agli ambienti e alle linee ---- */
+  function build(st) {
+    const th = t => +(st.th && st.th[t]) || TH[t] || TH.T;
+    // ogni muro si divide dove ne tocca o incrocia un altro
+    const pcs = [];
+    st.walls.forEach((w, i) => { if (w.id === undefined) w.id = 1 + Math.max(0, ...st.walls.map(x => x.id || 0)); const cut = [0, 1];
+      st.walls.forEach((v, j) => { if (i === j) return;
+        [v.a, v.b].forEach(p => { const s = suSeg(p, w.a, w.b); if (s.d < EPS) cut.push(s.t); });
+        const r = sub(w.b, w.a), s = sub(v.b, v.a), D = r[0] * s[1] - r[1] * s[0]; if (Math.abs(D) < 1e-9) return;
+        const q = sub(v.a, w.a), t = (q[0] * s[1] - q[1] * s[0]) / D, u = (q[0] * r[1] - q[1] * r[0]) / D; if (t > 0 && t < 1 && u > 0 && u < 1) cut.push(t); });
+      const L = dist(w.a, w.b); cut.sort((a, b) => a - b); let p = 0;
+      for (let k = 1; k < cut.length; k++) { if ((cut[k] - p) * L < EPS) continue; const at = t => [w.a[0] + t * (w.b[0] - w.a[0]), w.a[1] + t * (w.b[1] - w.a[1])]; pcs.push({a: at(p), b: at(cut[k]), t: w.t, o: w.o, f: w.f, j: w.j, id: w.id, pa: w.pa, sp: w.sp}); p = cut[k]; } });
+    const N = [], nodo = p => { let k = N.findIndex(n => dist(n.p, p) < EPS); if (k < 0) { k = N.length; N.push({p, w: []}); } return k; };
+    const W = []; pcs.forEach(s => { const a = nodo(s.a), b = nodo(s.b); if (a === b || W.some(w => (w.a === a && w.b === b) || (w.a === b && w.b === a))) return; const k = W.length; W.push({pa: s.pa || s.id, a, b, t: s.t, th: s.sp > 0 ? +s.sp : th(s.t), sp: s.sp, o: !!s.o, f: s.f, j: s.j, id: s.id}); N[a].w.push(k); N[b].w.push(k); });
+    const altro = (w, n) => W[w].a === n ? W[w].b : W[w].a;
+    W.forEach(w => { const e = norm(N[w.a].p, N[w.b].p); w.H = Math.abs(e[0]) > Math.abs(e[1]); });
+    const dir = (w, n) => { const e = norm(N[n].p, N[altro(w, n)].p); if (W[w].o) return e; return W[w].H ? [Math.sign(e[0]), 0] : [0, Math.sign(e[1])]; };   // verso di uscita dal nodo
+    // estremi liberi: restano nel disegno ma non formano ambienti
+    const vivo = W.map(() => true); for (let c = true; c;) { c = false; N.forEach((n, i) => { const v = n.w.filter(k => vivo[k]); if (v.length === 1) { vivo[v[0]] = false; c = true; } }); }
+    const liberi = N.map((n, i) => i).filter(i => N[i].w.length === 1);
+    // giro degli ambienti: a ogni nodo si gira sempre dalla stessa parte
+    const next = new Map(); N.forEach((n, i) => { const out = n.w.filter(k => vivo[k]).map(k => { const e = norm(n.p, N[altro(k, i)].p); return {k, g: Math.atan2(e[1], e[0])}; }).sort((a, b) => a.g - b.g);
+      out.forEach((o, j) => next.set(o.k + '@' + i, out[(j - 1 + out.length) % out.length].k)); });
+    const visto = new Set(), facce = [];
+    W.forEach((w, k) => { if (!vivo[k]) return; [w.a, w.b].forEach(n0 => { let h = {k, n: n0}; if (visto.has(h.k + '@' + h.n)) return; const f = [];
+      while (!visto.has(h.k + '@' + h.n)) { visto.add(h.k + '@' + h.n); f.push(h); const m = altro(h.k, h.n); h = {k: next.get(h.k + '@' + m), n: m}; }
+      let A = 0; f.forEach((x, i) => { const p = N[x.n].p, q = N[f[(i + 1) % f.length].n].p; A += p[0] * q[1] - p[1] * q[0]; }); facce.push({h: f, A: A / 2}); }); });
+    // muri in linea: una sola incognita
+    const run = W.map(() => -1), R = [];
+    const cont = (k, n) => N[n].w.find(j => { if (j === k || W[j].o !== W[k].o) return false; const c = dot(dir(k, n), dir(j, n)); return W[k].o ? W[j].id === W[k].id && c < -0.9 : c < -0.9; });
+    W.forEach((w, k) => { if (run[k] >= 0) return; let n = w.a, s = k; const seen = new Set([k]); for (;;) { const j = cont(s, n); if (j === undefined || seen.has(j)) break; seen.add(j); n = altro(j, n); s = j; }
+      const segs = [], nodi = [n]; let r = R.length; for (;;) { segs.push(s); run[s] = r; n = altro(s, n); nodi.push(n); const j = cont(s, n); if (j === undefined || run[j] >= 0) break; s = j; } R.push({segs, nodi, o: W[segs[0]].o}); });
+    R.forEach(r => { const f = r.segs.map((k, i) => ({k, n: r.nodi[i]})), a = N[r.nodi[0]].p, b = N[r.nodi[r.nodi.length - 1]].p;
+      if (r.o) { const e = norm(a, b); r.g = Math.atan2(e[0], -e[1]); while (r.g <= -Math.PI / 6) r.g += Math.PI; while (r.g > Math.PI * 5 / 6) r.g -= Math.PI; } else r.g = W[r.segs[0]].H ? Math.PI / 2 : 0;
+      const n = [Math.cos(r.g), Math.sin(r.g)]; r.n = n; r.v = Math.sign(dot([-n[1], n[0]], sub(b, a))) || 1; });
+    // da che parte della linea sta un ambiente che percorre il muro k partendo dal nodo n
+    const lato = (k, n) => { const e = sub(N[altro(k, n)].p, N[n].p), nn = R[run[k]].n; return Math.sign(dot([-e[1], e[0]], nn)) || 1; };
+    // spessori diversi sulla stessa linea: a filo sulla faccia che un ambiente vede continua
+    W.forEach(w => w.off = 0);
+    R.forEach(r => { const i0 = Math.max(0, r.segs.findIndex(k => W[k].t === 'P')); const passo = (da, a, n) => { const s = [-1, 1].filter(s => facce.some(f => f.A > 0 && f.h.some((x, i) => { const y = f.h[(i + 1) % f.h.length]; return y.n === n && ((x.k === da && y.k === a) || (x.k === a && y.k === da)) && lato(x.k, x.n) === s; })));
+        W[a].off = W[da].off + (s.length === 1 ? s[0] * (W[da].th - W[a].th) / 2 : 0); };
+      for (let i = i0; i + 1 < r.segs.length; i++) passo(r.segs[i], r.segs[i + 1], r.nodi[i + 1]); for (let i = i0; i > 0; i--) passo(r.segs[i], r.segs[i - 1], r.nodi[i]);
+      const f = r.segs.filter(k => W[k].f !== undefined).sort((a, b) => dist(N[W[b].a].p, N[W[b].b].p) - dist(N[W[a].a].p, N[W[a].b].p))[0];   // lo scarto già deciso resta: aggiungere un muro in linea non sposta gli altri
+      if (f !== undefined) { const c = W[f].f - W[f].off; r.segs.forEach(k => W[k].off += c); }
+      let s = 0; r.segs.forEach((k, i) => { [r.nodi[i], r.nodi[i + 1]].forEach(n => s += dot(N[n].p, r.n)); }); r.d = s / (2 * r.segs.length); });
+    // ambienti: lati (faccia continua) e spigoli
+    const giro = f => { const h = f.h, m = h.length; let i0 = 0; for (let i = 0; i < m; i++) if (run[h[i].k] !== run[h[(i - 1 + m) % m].k]) { i0 = i; break; }
+      const sides = []; for (let q = 0; q < m; q++) { const x = h[(i0 + q) % m], u = sides[sides.length - 1]; if (u && u.r === run[x.k]) { u.segs.push(x.k); u.n1 = altro(x.k, x.n); } else sides.push({r: run[x.k], s: lato(x.k, x.n), segs: [x.k], n0: x.n, n1: altro(x.k, x.n)}); }
+      const cor = sides.map((s, i) => { const p = sides[(i - 1 + sides.length) % sides.length]; return {a: p.segs[p.segs.length - 1], sa: p.s, b: s.segs[0], sb: s.s, n: s.n0}; });
+      return {sides, cor, buchi: [], h, A: f.A}; };
+    const M = {st, N, W, R, run, liberi, altro, facce, vivo, lato}, u0 = iniziali(M);
+    // un pilastro pieno (muri che si toccano dentro) non è una stanza
+    M.rooms = facce.filter(f => f.A > 0.05).map(giro).filter(r => lati(M, u0, r).filter(l => l.L < 0.05).length * 2 < r.sides.length);
+    // muri staccati: il loro contorno esterno è un buco nella stanza più piccola che li contiene (pilastro nella stanza, casa nel marciapiede)
+    facce.filter(f => f.A < 0).forEach(f => { const n = f.h[0].n, mio = isola(M, n), q = M.rooms.filter(r => !mio.has(r.h[0].n) && dentro(N[n].p, r.h.map(x => N[x.n].p))).sort((a, b) => a.A - b.A)[0]; if (q) q.buchi.push(giro(f)); });
+    // stanza esterna (balcone, marciapiede): da fuori ci si arriva passando solo ringhiere e superfici
+    for (let c = true; c;) { c = false; M.rooms.forEach(r => { if (!r.est && [r, ...r.buchi].flatMap(x => x.sides).filter(s => s.segs.every(k => sott(W[k]))).flatMap(s => s.segs).some(k => { const chi = M.rooms.flatMap(x => tratti(x).filter(j => j === k).map(() => x)); return chi.length === 1 || chi.some(x => x !== r && x.est); })) r.est = c = true; }); }
+    return M;
+  }
+
+  const sott = w => w.t === 'W' || w.t === 'S';   // ringhiera, superficie
+  const tratti = r => [r, ...r.buchi].flatMap(x => x.sides.flatMap(s => s.segs)), spigoli = r => [r, ...r.buchi].flatMap(x => x.cor);
+
+  /* ---- posizioni ---- */
+  // tg = taglio di prova: {r, i, mid}: dopo il tratto i (o a metà del tratto i) la linea r diventa una linea nuova
+  const linea = (M, k, n, tg) => { const r = M.run[k]; if (!tg || tg.r !== r) return r; const i = M.R[r].segs.indexOf(k); if (i > tg.i) return M.R.length; if (i === tg.i && tg.mid && M.R[r].nodi[i + 1] === n) return M.R.length; return r; };
+  const iniziali = (M, tg) => { const u = M.R.map(r => ({d: r.d, g: r.g, o: r.o})); if (tg) u.push(Object.assign({}, u[tg.r])); return u; };
+  const asse = (M, u, k, n, tg) => { const l = u[linea(M, k, n, tg)]; return {n: [Math.cos(l.g), Math.sin(l.g)], d: l.d}; };
+  const inc = (A, B) => { const D = A.n[0] * B.n[1] - A.n[1] * B.n[0]; return Math.abs(D) < 1e-3 ? null : [(A.d * B.n[1] - A.n[1] * B.d) / D, (A.n[0] * B.d - A.d * B.n[0]) / D]; };
+  // punto che nessuna linea fissa: resta com'è nello schizzo e si sposta solo con tutta la pianta (u.s)
+  const schizzo = (M, u, n) => { const p = M.N[n].p, s = u.s || [0, 0]; return [p[0] + s[0], p[1] + s[1]]; };
+  const pt = (M, u, c, tg) => { const A = asse(M, u, c.a, c.n, tg), B = asse(M, u, c.b, c.n, tg); A.d += M.W[c.a].off + c.sa * M.W[c.a].th / 2; B.d += M.W[c.b].off + c.sb * M.W[c.b].th / 2; return inc(A, B) || schizzo(M, u, c.n); };
+  const val = (M, u, m, tg) => { const v = sub(pt(M, u, m.B, tg), pt(M, u, m.A, tg)); if (m.diag) return len(v); const l = u[linea(M, m.k, m.kn, tg)]; return Math.abs(dot(v, [-Math.sin(l.g), Math.cos(l.g)])); };
+  const lati = (M, u, room, tg) => room.sides.map((s, i) => { const P = pt(M, u, room.cor[i], tg), Q = pt(M, u, room.cor[(i + 1) % room.cor.length], tg), e = norm(M.N[s.n0].p, M.N[s.n1].p); return {P, Q, L: dot(sub(Q, P), e)}; });
+  const area = P => { let A = 0; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; A += p[0] * q[1] - p[1] * q[0]; }); return Math.abs(A) / 2; };
+  const poli = (M, u, room, tg) => room.cor.map(c => pt(M, u, c, tg));
+
+  /* ---- calcolo: minimi quadrati; lo schizzo pesa quasi nulla, le misure comandano ---- */
+  const pars = u => { const P = []; u.forEach((l, i) => { P.push([i, 'd']); if (l.o) P.push([i, 'g']); }); return P; };
+  function chol(A, b) { const n = b.length; for (let j = 0; j < n; j++) { for (let k = 0; k < j; k++) { const f = A[j][k]; if (f) for (let i = j; i < n; i++) A[i][j] -= A[i][k] * f; } const d = Math.sqrt(Math.max(A[j][j], 1e-18)); for (let i = j; i < n; i++) A[i][j] /= d; }
+    for (let i = 0; i < n; i++) { for (let k = 0; k < i; k++) b[i] -= A[i][k] * b[k]; b[i] /= A[i][i]; } for (let i = n - 1; i >= 0; i--) { for (let k = i + 1; k < n; k++) b[i] -= A[k][i] * b[k]; b[i] /= A[i][i]; } return b; }
+  const lin = (M, tg, ...cs) => [...new Set(cs.flatMap(c => [linea(M, c.a, c.n, tg), linea(M, c.b, c.n, tg)]))];
+  function grad(u, P, ls, f) { const g = []; P.forEach(([i, q], c) => { if (!ls.includes(i)) return; const o = u[i][q], h = 1e-5; u[i][q] = o + h; const a = f(); u[i][q] = o - h; const b = f(); u[i][q] = o; const v = (a - b) / (2 * h); if (v) g.push([c, v]); }); return g; }
+  function solve(M, mis, tg) {
+    const par = []; M.R.forEach((a, i) => M.R.forEach((b, j) => { if (i < j && a.o && b.o && M.W[a.segs[0]].pa === M.W[b.segs[0]].pa) par.push([i, j]); })); if (tg && M.R[tg.r].o) par.push([tg.r, M.R.length]);   // pezzi dello stesso muro obliquo: paralleli
+    const u = iniziali(M, tg), P = pars(u), u0 = u.map(l => Object.assign({}, l)), obl = u.some(l => l.o), pre = [];
+    M.rooms.flatMap(r => [r, ...r.buchi]).forEach(rm => { const L0 = lati(M, u0, rm, null); rm.sides.forEach((s, i) => { if (s.segs.every(k => M.W[k].j)) return; const A = rm.cor[i], B = rm.cor[(i + 1) % rm.cor.length], e = norm(M.N[s.n0].p, M.N[s.n1].p); pre.push({ls: lin(M, tg, A, B), f: () => dot(sub(pt(M, u, B, tg), pt(M, u, A, tg)), e), v: L0[i].L}); }); });
+    // i muri staccati seguono lo spigolo più vicino della stanza che li contiene
+    const lega = M.rooms.flatMap(r => r.buchi.flatMap(b => { let m = null; r.cor.forEach(A => b.cor.forEach(B => { const v = sub(pt(M, u0, B), pt(M, u0, A)); if (!m || len(v) < len(m.v)) m = {A, B, v}; })); return [0, 1].map(i => ({ls: lin(M, tg, m.A, m.B), f: () => sub(pt(M, u, m.B, tg), pt(M, u, m.A, tg))[i], v: m.v[i]})); }));
+    // e non escono dalla stanza quando uno dei due cambia misura
+    const guardia = M.rooms.flatMap(r => r.buchi.flatMap(b => r.cor.flatMap(A => { const da = B => dist(pt(M, u0, A), pt(M, u0, B)), B = b.cor.slice().sort((x, y) => da(x) - da(y))[0], v = sub(pt(M, u0, B), pt(M, u0, A)); return [0, 1].filter(i => Math.abs(v[i]) > 0.02).map(i => ({ls: lin(M, tg, A, B), f: () => sub(pt(M, u, B, tg), pt(M, u, A, tg))[i], v: v[i]})); })));
+    for (let it = 0; it < (obl ? 25 : 8); it++) { const n = P.length, A = Array.from({length: n}, () => new Float64Array(n)), b = new Float64Array(n);
+      const riga = (g, r, w) => g.forEach(([i, x]) => { b[i] += w * x * r; g.forEach(([j, y]) => { A[i][j] += w * x * y; }); });
+      lega.forEach(q => riga(grad(u, P, q.ls, q.f), q.v - q.f(), 1e-6)); guardia.forEach(q => { const x = q.f(); if (it && x / q.v < 0.3) q.min = true; if (q.min) riga(grad(u, P, q.ls, q.f), 0.3 * q.v - x, 1e-4); });
+      // un lato non misurato non può ribaltarsi
+      pre.forEach(q => { const x = q.f(); if (it && x < 0.3 * q.v) q.min = true; riga(grad(u, P, q.ls, q.f), (q.min ? 0.3 * q.v : q.v) - x, q.min ? 1e-4 : 1e-6); }); mis.forEach(m => { const ls = [...lin(M, tg, m.A, m.B), ...(m.diag ? [] : [linea(M, m.k, m.kn, tg)])]; riga(grad(u, P, ls, () => val(M, u, m, tg)), m.v - val(M, u, m, tg), 1); });
+      par.forEach(([i, j]) => { const ci = P.findIndex(p => p[0] === i && p[1] === 'g'), cj = P.findIndex(p => p[0] === j && p[1] === 'g'); riga([[ci, 1], [cj, -1]], u[j].g - u[i].g, 1e-2); });
+      P.forEach(([i, q], c) => { const w = q === 'g' ? 1e-6 : 1e-9; A[c][c] += w; b[c] += w * (u0[i][q] - u[i][q]); });
+      const s = chol(A, b); let mx = 0; P.forEach(([i, q], c) => { const v = q === 'g' ? Math.max(-0.3, Math.min(0.3, s[c])) : s[c]; u[i][q] += v; mx = Math.max(mx, Math.abs(v)); }); if (mx < 1e-7) break; }
+    return u; }
+  // una grandezza è fissata dalle misure se il suo gradiente sta nello spazio delle misure
+  function base(M, u, mis) { const P = pars(u), Q = []; mis.forEach(m => { const v = new Float64Array(P.length); grad(u, P, u.map((_, i) => i), () => val(M, u, m)).forEach(([i, x]) => v[i] = x); const n0 = Math.hypot(...v); for (let z = 0; z < 2; z++) Q.forEach(q => { let s = 0; q.forEach((x, i) => s += x * v[i]); q.forEach((x, i) => v[i] -= s * x); }); const n = Math.hypot(...v); if (n > 1e-3 * n0) Q.push(v.map(x => x / n)); });
+    return f => { const v = new Float64Array(P.length); grad(u, P, u.map((_, i) => i), f).forEach(([i, x]) => v[i] = x); const n0 = Math.hypot(...v); if (n0 < 1e-9) return true; for (let z = 0; z < 2; z++) Q.forEach(q => { let s = 0; q.forEach((x, i) => s += x * v[i]); q.forEach((x, i) => v[i] -= s * x); }); return Math.hypot(...v) < 1e-3 * n0; }; }
+
+  /* ---- misure: si ritrovano per posizione degli spigoli dopo ogni cambio del disegno ---- */
+  const nome = (M, c) => c.a + '/' + c.sa + '/' + c.b + '/' + c.sb + '/' + c.n;
+  function aggancia(M, u, st) { const tutti = M.rooms.flatMap(r => spigoli(r).map(c => ({c, p: pt(M, u, c)})));
+    const vicino = p => { let b = null; tutti.forEach(t => { const d = dist(t.p, p); if (!b || d < b.d) b = {c: t.c, d}; }); return b && b.d < 0.03 ? b.c : null; };
+    // punto fermo: uno spigolo scelto una volta sola (in basso a sinistra). P = dov'è nello schizzo, Q = dove deve restare
+    const f = st.fermo, A = f && vicino(f.P); if (A) f.A = A; else if (tutti.length) { const x = tutti.map(t => t.p[0]), y = tutti.map(t => t.p[1]), da = f ? f.P : [Math.min(...x), Math.max(...y)], t = tutti.slice().sort((a, b) => dist(a.p, da) - dist(b.p, da))[0]; st.fermo = {P: t.p, Q: f ? [t.p[0] + f.Q[0] - f.P[0], t.p[1] + f.Q[1] - f.P[1]] : t.p, A: t.c}; } else if (f) f.A = null;
+    st.mis.forEach(m => { m.A = vicino(m.P); m.B = vicino(m.Q); m.persa = !m.A || !m.B || m.A === m.B; if (m.persa) return; if (!m.diag) verso(M, m); });
+    (st.ap || []).forEach(o => { let b = null; M.W.forEach((w, k) => { const s = suSeg(o.q, M.N[w.a].p, M.N[w.b].p); if (!b || s.d < b.d) b = {d: s.d, k, t: s.t}; }); o.k = b && b.d < 0.4 ? b.k : -1; o.t = b ? b.t : 0;
+      if (!o.id) o.id = 1 + Math.max(0, ...st.ap.map(x => x.id || 0)); if (o.P && !o.s) { const c = vicino(o.P), r = c && M.rooms.find(r => r.cor.includes(c)), l = r && r.sides.find(l => l.segs.includes(o.k)); if (l) o.s = l.s; } if (o.P && o.dist !== undefined && o.dist !== null) (st.par = st.par || []).push({a: {P: o.P}, b: {ap: o.id}, v: o.dist}); delete o.P; delete o.dist; delete o.A; });   // rilievi della versione 2: una sola distanza, dallo spigolo
+    (st.par || []).forEach(p => { p.persa = false; [p.a, p.b].forEach(r => { if (r.P) { r.A = vicino(r.P); if (!r.A) p.persa = true; } else if (!st.ap.some(o => o.id === r.ap && o.k >= 0)) p.persa = true; }); }); }
+  // misura presa tra due spigoli: si salva nel riferimento dello schizzo
+  const misura = (S, m, v) => { const u0 = iniziali(S.M); return Object.assign({}, m, {v, P: pt(S.M, u0, m.A), Q: pt(S.M, u0, m.B)}); };
+  // parziali (st.par): distanza tra due riferimenti, spigolo {P} o apertura {ap}, da bordo a bordo.
+  // Le prime che bastano danno la posizione, le altre restano come controllo.
+  function centri(M, u, tg) { const pos = new Map(), par = (M.st.par || []).filter(p => !p.persa); (M.st.ap || []).forEach(o => { if (!(o.k >= 0)) return; const w = M.W[o.k], a = capo(M, u, o.k, w.a, tg), b = capo(M, u, o.k, w.b, tg); pos.set(o.id, {o, e: norm(a, b), c: [a[0] + (b[0] - a[0]) * o.t, a[1] + (b[1] - a[1]) * o.t]}); });
+    const noto = r => { if (r.P) return {c: pt(M, u, r.A, tg), m: 0, q: r.P, da: r.A}; const z = pos.get(r.ap); return z && z.da !== undefined ? {c: z.c, m: z.o.w / 2, q: z.o.q, da: z.da} : null; };
+    for (;;) { let fatto = false; par.forEach(p => { const x = noto(p.a), y = noto(p.b); if (!x === !y) return; const n = x || y, z = pos.get((x ? p.b : p.a).ap), d = (p.v + n.m + z.o.w / 2) * (dot(sub(z.o.q, n.q), z.e) < 0 ? -1 : 1); z.c = [n.c[0] + z.e[0] * d, n.c[1] + z.e[1] * d]; z.da = n.da; fatto = true; });
+      if (fatto) continue; const z = [...pos.values()].find(z => z.da === undefined && par.some(p => p.a.ap === z.o.id || p.b.ap === z.o.id)); if (!z) return pos; z.da = null; } }   // catena senza spigolo: resta dove è disegnata
+  // distanza tra due riferimenti; det = fissata davvero dalle misure
+  function distanza(M, u, fis, a, b) { const pos = centri(M, u), f = r => r.P ? {c: pt(M, u, r.A), m: 0, da: r.A} : {c: pos.get(r.ap).c, m: pos.get(r.ap).o.w / 2, da: pos.get(r.ap).da}, x = f(a), y = f(b), e = pos.get(a.ap || b.ap).e;
+    return {v: Math.abs(dot(sub(y.c, x.c), e)) - x.m - y.m, det: !!x.da && !!y.da && (nome(M, x.da) === nome(M, y.da) || fis(() => dot(sub(pt(M, u, y.da), pt(M, u, x.da)), e)))}; }
+  // finestre e porte: seguono il loro muro
+  function apertura(M, u, o, tg) { if (!(o.k >= 0)) return null; const avanti = tg && tg.mid && tg.r === M.run[o.k] && M.R[tg.r].segs[tg.i] === o.k ? (M.R[tg.r].nodi[tg.i] === M.W[o.k].a ? o.t > tg.mid : 1 - o.t > tg.mid) : null, {c, e} = centri(M, u, tg).get(o.id), capi = k => [M.W[k].a, M.W[k].b].map(n => capo(M, u, k, n, tg));
+    let k = o.k; if (!tg) k = M.R[M.run[k]].segs.find(j => { const [a, b] = capi(j); return dot(sub(c, a), sub(c, b)) < 0 && Math.abs(dot(sub(c, a), e)) < dist(a, b) && Math.abs(dot(sub(c, b), e)) < dist(a, b); }) ?? k;   // misurando può finire nel tratto accanto dello stesso muro
+    const w = M.W[k], [a, b] = capi(k), X = asse(M, u, k, avanti === null ? w.a : M.R[tg.r].nodi[avanti ? tg.i + 1 : tg.i], tg), d = X.d + w.off - dot(c, X.n), la = Math.abs(dot(sub(c, a), e)), lb = Math.abs(dot(sub(c, b), e)), L = dist(a, b);
+    return {k, c: [c[0] + d * X.n[0], c[1] + d * X.n[1]], e, n: X.n, th: w.th, w: o.w, fuori: la + lb > L + 0.02 || Math.min(la, lb) < o.w / 2 - 0.02}; }
+  function verso(M, m) { const e = norm(m.P, m.Q); let b = null; [[m.A.a, m.A.n], [m.A.b, m.A.n], [m.B.a, m.B.n], [m.B.b, m.B.n]].forEach(([k, n]) => { const r = M.R[M.run[k]].n, c = Math.abs(dot([-r[1], r[0]], e)); if (!b || c > b.c + 1e-6) b = {c, k, n}; }); m.k = b.k; m.kn = b.n; }
+
+  /* ---- stato completo ---- */
+  function calcola(st) { const M = build(st), u0 = iniziali(M); aggancia(M, u0, st); const buone = st.mis.filter(m => !m.persa && !m.att), u = solve(M, buone);
+    if (st.fermo && st.fermo.A) { const s = u.s = sub(st.fermo.Q, pt(M, u, st.fermo.A)); u.forEach(l => l.d += s[0] * Math.cos(l.g) + s[1] * Math.sin(l.g)); }   // tutta la pianta insieme: le misure non cambiano
+    const fis = base(M, u, buone);
+    // ogni ambiente si calcola da solo con le SUE misure; il calcolo generale serve solo ad accostarli
+    const rooms = M.rooms.map(rm => { const P = poli(M, u, rm), mie = new Set(spigoli(rm).map(c => nome(M, c))), own = st.mis.filter(m => !m.persa && mie.has(nome(M, m.A)) && mie.has(nome(M, m.B))), uo = own.length ? solve(M, own) : u, fo = base(M, uo, own), torna = own.every(m => Math.abs(val(M, uo, m) - m.v) <= TOL), chiusa = fo(() => area(poli(M, uo, rm)));
+      const v = torna && chiusa ? uo : u, L = lati(M, v, rm), pos = lati(M, u, rm);
+      const elenca = (rm, pos, L, u, f) => rm.sides.map((s, j) => { const m = {A: rm.cor[j], B: rm.cor[(j + 1) % rm.cor.length], k: s.segs[0], kn: s.n0}, a = nome(M, m.A), b = nome(M, m.B); return {P: pos[j].P, Q: pos[j].Q, L: L[j].L, m, det: f(() => val(M, u, m)), mis: own.find(x => !x.diag && ((nome(M, x.A) === a && nome(M, x.B) === b) || (nome(M, x.B) === a && nome(M, x.A) === b)))}; });
+      // i buchi si tolgono; finché il loro contorno non è fissato da misure che tornano i m² non sono definitivi
+      const buchi = rm.buchi.map(b => { const Z = lati(M, u, b), P = poli(M, u, b), suoi = isola(M, b.h[0].n); return {P, P0: poli(M, u0, b), lati: elenca(b, Z, Z, u, fis), area: area(P), ok: fis(() => area(poli(M, u, b))) && !st.mis.some(m => !m.persa && (suoi.has(m.A.n) || suoi.has(m.B.n)) && (m.att || Math.abs(val(M, u, m) - m.v) > TOL))}; });
+      return {rm, P, est: !!rm.est, buchi, lati: elenca(rm, pos, L, uo, fo), torna, area: area(poli(M, v, rm)) - buchi.reduce((s, b) => s + b.area, 0), ok: torna && chiusa && buchi.every(b => b.ok) && L.every(l => l.L > 0.02) && !own.some(m => m.att), c: centro(P, buchi.map(b => b.P)), P0: poli(M, u0, rm)}; });
+    rooms.forEach((r, i) => { const n = (st.nomi || []).find(n => dentro(n.p, r.P0) && !r.buchi.some(b => dentro(n.p, b.P0))); r.nome = n ? n.n : null; }); let k = 1; rooms.forEach(r => { if (!r.nome) { while (rooms.some(z => z.nome === 'Ambiente ' + k)) k++; r.nome = 'Ambiente ' + k; } });
+    st.nomi = rooms.map(r => ({p: centro(r.P0, r.buchi.map(b => b.P0)), n: r.nome}));
+    st.mis.forEach(m => { if (!m.persa) m.st = (rooms.find(r => spigoli(r.rm).some(c => nome(M, c) === nome(M, m.A)) && spigoli(r.rm).some(c => nome(M, c) === nome(M, m.B))) || {}).nome; else rooms.forEach(r => { if (r.nome === m.st) r.ok = false; }); });
+    (st.par || []).forEach(p => { p.nt = false; if (p.persa) return; const d = distanza(M, u, fis, p.a, p.b); p.ris = d.v; p.nt = d.det && Math.abs(d.v - p.v) > TOL; }); st.mis.forEach(m => delete m.nt); buone.forEach(m => { m.res = val(M, u, m) - m.v; if (Math.abs(m.res) > 0.05) { m.nt = true; rooms.forEach(r => { if (r.nome === m.st) r.ok = false; }); } });
+    return {st, M, u, fis, rooms, buone, muri: disegno(M, u)}; }
+  // tutti i nodi collegati a un gruppo di muri staccato
+  const isola = (M, n) => { const s = new Set([n]); s.forEach(n => M.N[n].w.forEach(k => s.add(M.altro(k, n)))); return s; };
+  const dentro = (p, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  function centro(P, B = []) { let b = null; const x = P.map(p => p[0]), y = P.map(p => p[1]), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y); for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const p = [x0 + (x1 - x0) * i / 16, y0 + (y1 - y0) * j / 16]; if (!dentro(p, P) || B.some(b => dentro(p, b))) continue; let d = 1e9; [P, ...B].forEach(P => P.forEach((a, k) => d = Math.min(d, suSeg(p, a, P[(k + 1) % P.length]).d))); if (!b || d > b.d + 1e-6) b = {p, d}; } return b ? b.p : P[0]; }
+  // estremo di un muro sull'asse, all'incrocio con il muro che lo attraversa
+  function capo(M, u, k, n, tg) { const A = asse(M, u, k, n, tg); let best = null; M.N[n].w.forEach(j => { if (j === k || M.run[j] === M.run[k]) return; const q = inc(A, asse(M, u, j, n, tg)); if (q && !best) best = q; });
+    if (best) return best; const p = schizzo(M, u, n), d = A.d - dot(p, A.n); return [p[0] + d * A.n[0], p[1] + d * A.n[1]]; }
+  const disegno = (M, u) => M.W.map((w, k) => { const A = asse(M, u, k, w.a); const o = q => [q[0] + w.off * A.n[0], q[1] + w.off * A.n[1]]; return {a: o(capo(M, u, k, w.a)), b: o(capo(M, u, k, w.b)), th: w.th, t: w.t, k}; });
+
+  // laser ±1 cm per misura: più misure in catena, più scarto normale
+  function tolleranza(M, u, mis, m) { const P = pars(u), J = x => { const v = new Float64Array(P.length); grad(u, P, u.map((_, i) => i), () => val(M, u, x)).forEach(([i, y]) => v[i] = y); return v; }, R = mis.map(J), g = J(m), pr = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0), A = R.map((a, i) => Float64Array.from(R, (b, j) => pr(a, b) + (i === j ? 1e-6 : 0))), c = chol(A, Float64Array.from(R, a => pr(a, g)));
+    return Math.max(TOL, 0.017 * Math.sqrt(1 + pr(c, c))); }
+  // sposta una linea dello schizzo senza chiudere né ribaltare i denti già creati
+  function sposta(M, tg, riga, verso, passo) { const v0 = iniziali(M, tg), u = iniziali(M, tg), denti = M.W.map((w, k) => k).filter(k => M.W[k].j && M.run[k] !== tg.r), corsa = (v, k) => sub(capo(M, v, k, M.W[k].b, tg), capo(M, v, k, M.W[k].a, tg));
+    for (let p = passo; p > 0.03; p /= 2) { u[riga].d = v0[riga].d + verso * p; if (denti.every(k => { const a = corsa(v0, k), b = corsa(u, k); return dot(a, b) > 0 && len(b) >= Math.min(0.04, len(a)); })) break; }
+    return u; }
+  // dente messo a mano sul tratto k: t = punto (0..1 da a verso b); si sposta la parte dalla parte del nodo «n» di verso*0,20 lungo la normale (provvisorio, poi si misura)
+  function dente(S, k, t, n, verso) { const {M} = S, r = M.run[k], i = M.R[r].segs.indexOf(k), dritto = M.R[r].nodi[i] === M.W[k].a, tg = {r, i, mid: Math.max(0.1, Math.min(0.9, dritto ? t : 1 - t))}; return riporta(S, sposta(M, tg, n === M.R[r].nodi[i] ? r : M.R.length, verso, 0.2), tg); }
+  // dente scelto tra le proposte: entra nello SCHIZZO, piccolo, così nessun altro muro si scavalca; la misura vera la dà il calcolo
+  const applica = (S, c) => { if (c.sp) { const segs = S.M.R[c.r].segs; segs.forEach(k => S.M.W[k].th = c.sp); riporta(S, iniziali(S.M)); segs.forEach(k => S.st.walls[k].sp = c.sp); return S.st; } const u = sposta(S.M, c.tg, S.M.R.length, c.segno, Math.min(c.d, 0.2)); return riporta(S, u, c.tg); };
+
+  /* ---- una misura nuova ---- */
+  // risposta: {ok} accettata · {tipo:'conflitto'|'dubbio', prev, cand} da decidere
+  function valuta(S, m) { const {M} = S, st = S.st, altre = st.mis.filter(x => x !== m && !x.persa && !x.att), u = solve(M, altre), p = val(M, u, m), fis = base(M, u, altre)(() => val(M, u, m));
+    if (fis) { if (Math.abs(p - m.v) <= tolleranza(M, u, altre, m)) return {ok: true, prev: p}; return {tipo: 'conflitto', prev: p, cand: candidati(S, altre, m, u, null)}; }
+    // torna, ma solo ribaltando un lato (due stanze si accavallano): c'è un dente
+    const giu = v => M.rooms.reduce((n, r) => n + lati(M, v, r).filter((l, i) => l.L < 0.02 && !r.sides[i].segs.every(k => M.W[k].j)).length, 0);
+    if (giu(solve(M, altre.concat([m]))) > giu(u)) return {tipo: 'conflitto', accavalla: true, prev: p, cand: candidati(S, altre, m, u, null)};
+    const f = m.v / p, nuovo = [m.A.a, m.A.b, m.B.a, m.B.b].some(k => M.W[k].j);   // la posizione di un dente appena creato è ancora da misurare: niente domande
+    if (!nuovo && altre.length >= 3 && Math.abs(m.v - p) > 0.6 && (f < 0.77 || f > 1.3)) { const c = candidati(S, altre, m, u, Math.abs(m.v - p)); return {tipo: 'dubbio', prev: p, cand: c}; }
+    return {ok: true, prev: p}; }
+  function candidati(S, altre, m, u0, salto) { const {M} = S, tutte = altre.concat([m]), out = [], mr = new Set([M.run[m.A.a], M.run[m.A.b], M.run[m.B.a], M.run[m.B.b]]), stanza = S.rooms.find(r => r.rm.cor.some(c => nome(M, c) === nome(M, m.A)));
+    // dove arriva solo una ringhiera, senza cambiare stanza dentro casa, il dente è meno probabile che tra due stanze
+    const dentroCasa = k => M.rooms.filter(r => !r.est && tratti(r).includes(k)).map(r => M.rooms.indexOf(r)).join(), attacco = tg => { const r = M.R[tg.r]; return M.N[r.nodi[tg.i + 1]].w.some(k => sott(M.W[k])) && dentroCasa(r.segs[tg.i]) === dentroCasa(r.segs[tg.i + 1]); };
+    const prova = tg => { const v = solve(M, tutte, tg); if (tutte.some(x => Math.abs(val(M, v, x, tg) - x.v) > TOL)) return; if (M.rooms.some(r => lati(M, v, r, tg).some(l => l.L < 0.05))) return;
+      const a = v[tg.r], b = v[M.R.length], n = M.R[tg.r].nodi[tg.i + 1], p = tg.mid ? mezzo(M, tg) : M.N[n].p, d = a.o ? (dot(p, [Math.cos(b.g), Math.sin(b.g)]) - b.d) - (dot(p, [Math.cos(a.g), Math.sin(a.g)]) - a.d) : a.d - b.d; if (Math.abs(d) < EPS + 0.005) return; if (a.o && Math.abs(a.g - b.g) > 0.06) return;
+      if (salto && Math.abs(Math.abs(d) - salto) > 0.25 * salto) return;
+      out.push({tg, u: v, d: Math.abs(d), segno: -Math.sign(d), p, est: esterno(M, tg), testo: descrivi(S, tg), vicino: mr.has(tg.r) ? 0 : 1, grado: tg.mid ? 2 : attacco(tg) ? 1 : 0}); };
+    M.R.forEach((r, i) => { for (let k = 0; k + 1 < r.segs.length; k++) prova({r: i, i: k}); });
+    if (stanza) mr.forEach(i => M.R[i].segs.forEach((k, j) => { if (stanza.rm.sides.some(s => s.segs.includes(k))) prova({r: i, i: j, mid: 0.5}); }));
+    // muro di spessore diverso: solo se la differenza è da muro (fino a 40 cm)
+    const p0 = val(M, u0, m); if (!salto && Math.abs(m.v - p0) <= 0.4) M.R.forEach((r, i) => { const th0 = r.segs.map(k => M.W[k].th); for (const s of [1, -1]) { const d = s * Math.abs(m.v - p0); if (th0.some(t => t + d < 0.06 || t + d > 1)) continue; r.segs.forEach((k, j) => M.W[k].th = th0[j] + d); const v = solve(M, tutte), si = tutte.every(x => Math.abs(val(M, v, x) - x.v) <= TOL) && !M.rooms.some(q => lati(M, v, q).some(l => l.L < 0.05)); r.segs.forEach((k, j) => M.W[k].th = th0[j]);
+      if (si) { const k = r.segs[0], chi = [...new Set(r.segs.flatMap(k => stanzeDi(S, k).map(x => x.nome)))]; out.push({sp: Math.round((th0[0] + d) * 100) / 100, r: i, u: v, d: Math.abs(d), p: mezzo(M, {r: i, i: r.segs.length >> 1}), testo: 'Spessore ' + (th0[0] + d).toFixed(2).replace('.', ',') + ' invece di ' + th0[0].toFixed(2).replace('.', ',') + ': muro di ' + chi.slice(0, 4).join(' / '), vicino: 2, grado: 0, tg: {}}); } } });
+    return out.sort((a, b) => a.vicino - b.vicino || a.grado - b.grado || (b.est ? 1 : 0) - (a.est ? 1 : 0) || a.d - b.d); }
+  const mezzo = (M, tg) => { const w = M.W[M.R[tg.r].segs[tg.i]], a = M.N[w.a].p, b = M.N[w.b].p; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+  const stanzeDi = (S, k) => S.rooms.filter(r => tratti(r.rm).includes(k));
+  const esterno = (M, tg) => { const k = M.R[tg.r].segs[tg.i]; return !sott(M.W[k]) && M.rooms.filter(r => !r.est && tratti(r).includes(k)).length < 2; };
+  function descrivi(S, tg) { const {M} = S, r = M.R[tg.r], k = r.segs[tg.i], A = stanzeDi(S, k), I = A.filter(r => !r.est), est = I.length < 2; let q = 'Muro';   // un balcone o un marciapiede dietro non fa della facciata un tramezzo
+    if (sott(M.W[k])) q = M.W[k].t === 'W' ? 'Ringhiera' : 'Superficie'; else if (est && A[0]) { const c = centro((I[0] || A[0]).P0), d = dot(sub(M.N[M.W[k].a].p, c), r.n); q = r.o ? 'Facciata obliqua' : M.W[k].H ? (d > 0 ? 'Facciata in basso' : 'Facciata in alto') : (d > 0 ? 'Facciata a destra' : 'Facciata a sinistra'); } else q = r.o ? 'Tramezzo obliquo' : 'Tramezzo';
+    if (tg.mid) return q + ', a metà ' + A.map(r => r.nome).join(' / '); const B = stanzeDi(S, r.segs[tg.i + 1]), a = A.filter(x => !B.includes(x)), b = B.filter(x => !A.includes(x)); return q + ', tra ' + (a.length ? a : A).map(x => x.nome).join(' / ') + ' e ' + (b.length ? b : B).map(x => x.nome).join(' / '); }
+
+  // porta lo schizzo sulle posizioni calcolate; con un taglio crea il dente come muro vero
+  function riporta(S, u, tg) { const {M} = S, st = S.st, walls = [], n0 = tg && !tg.mid ? M.R[tg.r].nodi[tg.i + 1] : -1; let pa, pb;
+    st.mis.forEach(m => { if (m.persa) return; m.P = pt(M, u, m.A, tg); m.Q = pt(M, u, m.B, tg); });
+    const zz = (st.ap || []).map(o => apertura(M, u, o, tg)); (st.par || []).forEach(p => { if (!p.persa) [p.a, p.b].forEach(r => { if (r.P) r.P = pt(M, u, r.A, tg); }); });
+    // se il dente sposta proprio il punto fermo, il compito passa allo spigolo più vicino che non si muove: si sposta solo la parte scelta
+    const f = st.fermo; if (f && f.A) { const v0 = iniziali(M), va = c => dist(pt(M, u, c, tg), pt(M, v0, c)); if (tg && va(f.A) > 1e-6) { const c = M.rooms.flatMap(r => r.cor).filter(c => va(c) < 1e-6).sort((a, b) => dist(pt(M, v0, a), f.P) - dist(pt(M, v0, b), f.P))[0]; if (c) { f.A = c; f.Q = pt(M, S.u, c); } } f.P = pt(M, u, f.A, tg); }
+    zz.forEach((z, i) => { if (z) st.ap[i].q = z.c; });
+    const tipi = tg ? M.R[tg.r].segs.slice(tg.i, tg.i + 2).map(k => M.W[k].t) : [], largo = tipi.includes('P') ? 'P' : tipi.includes('T') ? 'T' : tipi[0];
+    if (n0 >= 0) { pa = capo(M, u, M.R[tg.r].segs[tg.i], n0, tg); pb = capo(M, u, M.R[tg.r].segs[tg.i + 1], n0, tg); }
+    M.W.forEach((w, k) => { const e = [w.a, w.b].map(n => { if (n === n0 && M.run[k] !== tg.r) { const f = capo(M, u, k, M.altro(k, n), tg); return dist(f, pa) < dist(f, pb) ? pa : pb; } return capo(M, u, k, n, tg); });
+      if (tg && tg.mid && k === M.R[tg.r].segs[tg.i]) { const na = M.R[tg.r].nodi[tg.i], nb = M.altro(k, na), a = capo(M, u, k, na, tg), b = capo(M, u, k, nb, tg), A = asse(M, u, k, na, tg), B = asse(M, u, k, nb, tg), c = [a[0] + (b[0] - a[0]) * tg.mid, a[1] + (b[1] - a[1]) * tg.mid], pr = X => { const d = X.d - dot(c, X.n); return [c[0] + d * X.n[0], c[1] + d * X.n[1]]; }; const x = pr(A), y = pr(B); walls.push({a, b: x, t: w.t, o: w.o, f: w.off, id: w.id, pa: w.pa, sp: w.sp}, {a: x, b: y, t: w.t, o: w.o, j: 1}, {a: y, b, t: w.t, o: w.o, f: w.off, id: w.o ? undefined : w.id, pa: w.pa, sp: w.sp}); return; }
+      walls.push({a: e[0], b: e[1], t: w.t, o: w.o, f: w.off, j: w.j, id: tg && w.o && M.run[k] === tg.r && M.R[tg.r].segs.indexOf(k) > tg.i ? -1 : w.id, pa: w.pa, sp: w.sp}); });
+    const nid = 1 + Math.max(0, ...walls.map(w => w.id || 0)); walls.forEach(w => { if (w.id === -1) w.id = nid; });
+    if (n0 >= 0) walls.push({a: pa, b: pb, t: largo, o: M.R[tg.r].o && Math.min(Math.abs(pa[0] - pb[0]), Math.abs(pa[1] - pb[1])) > 1e-6, j: 1}); st.walls = walls;
+    (st.nomi || []).forEach((n, i) => { if (M.rooms[i]) n.p = centro(poli(M, u, M.rooms[i], tg), M.rooms[i].buchi.map(b => poli(M, u, b, tg))); }); return st; }
+  // cancella il pezzo di muro k con le sue porte e finestre e le loro parziali; quelle degli altri pezzi non si spostano
+  function togliMuro(S, k) { const {st} = S, via = new Set((st.ap || []).filter(o => (apertura(S.M, S.u, o) || {}).k === k).map(o => o.id)); riporta(S, S.u); st.walls.splice(k, 1); if (!via.size) return st;
+    st.ap = st.ap.filter(o => !via.has(o.id)); st.par = (st.par || []).filter(p => !via.has(p.a.ap) && !via.has(p.b.ap)).sort((a, b) => !!a.nt - !!b.nt); return st; }
+  const riprova = st => { for (let g = 0; g < 9; g++) { const S = calcola(st), m = st.mis.find(m => m.att && !m.persa && valuta(S, m).ok); if (!m) return S; delete m.att; } return calcola(st); };   // una misura in attesa entra appena torna
+  return {togliMuro, distanza, centro, misura, apertura, dente, applica, asse, build, calcola, solve, valuta, riporta, riprova, val, pt, dist, sub, dot, len, norm, suSeg, inc, dentro, area, nome, verso, TOL};
+})();
+if (typeof module !== 'undefined') module.exports = Cuore;

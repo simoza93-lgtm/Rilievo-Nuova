@@ -1,0 +1,26 @@
+muro in mezzo da 0,30
+  FX a destra 5,55: X, no quota
+  FX a destra 6,15: a un metro dal filo 9,15
+  FX a Xa 6,15: a un metro dal filo 0,00
+  FX in alto 7,30: X, no quota
+  FX in alto 9,15: a un metro dal filo 6,15
+  FX in basso 9,15: a un metro dal filo 0,00
+Xo del muro X, totali di Xa: false
+con una scala fuori a destra
+  FX a destra 5,55: X, no quota
+  FX a destra 6,15: a un metro dal filo 10,45
+stanza di destra come X
+  FX a destra 5,55: a un metro dal filo 9,15
+  FX a destra 6,15: a un metro dal filo 9,15
+  FX a Xa 6,15: a un metro dal filo 0,00
+  FX in alto 7,30: X, no quota
+  FX in alto 9,15: a un metro dal filo 6,15
+  FX in basso 9,15: a un metro dal filo 0,00
+X senza X FX a destra 2,30 linea 2,30 riga 0 | FX a destra 5,00 linea 5,00 riga 0
+X con X FX a destra 2,30 linea 2,30 riga 0 | FX a destra 5,00 linea 5,00 riga 0
+X 5,00 da «Totale X della Xa»: quota 5,00, dal X 5,00, avvisi 0, torna, X []
+X 4,60 da «Totale X della Xa»: quota 4,60, dal X 5,00, avvisi 1, non torna, X []
+Xra Xa dopo: quota 5,00, dal X 5,00, avvisi 0, torna, X []
+Xa: qdopo quota 5,00, dal X 5,00, avvisi 0, torna, X [] ["5,00"]
+Xcie X alla casa Camera,Camera,Camera | FX a destra 5,30 | FX a Xa 5,30 | FX in alto 7,30 | FX in basso 7,30
+errors []
