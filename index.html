@@ -56,6 +56,7 @@ main{padding:12px 16px 40px;max-width:1600px;margin:0 auto}
 label.tb input{display:none}
 label.tb:has(input:checked){color:var(--acc);background:var(--accbg)}
 .cvcard{container-type:inline-size}
+@container (max-width:1200px){.tbar{column-gap:4px}.tmain .tb{min-width:50px;padding-left:2px;padding-right:2px}}   /* Pad a schermo intero (1165 px): tutto su una riga, tocco mai sotto 48 px */
 @container (max-width:1060px){.tbar .tmain{order:-1;margin:0 auto;flex-wrap:wrap;justify-content:center}.tbar .tcl:not(.tmain){flex:0 0 auto}.tbar::after{content:'';order:-1;flex-basis:100%;height:0}}
 @container (max-width:560px){.tb,.tmain .tb{min-width:50px;font-size:10.5px;padding:4px 3px}.tb.sm{min-width:44px}.tbar .tmain{border:0;box-shadow:none;background:none;padding:0}}
 #vrot{position:absolute;top:8px;right:8px;z-index:6;display:flex;align-items:center;gap:2px;padding:3px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
@@ -3320,7 +3321,7 @@ function draw() {
     if (h.seg) s += `<line x1="${X(h.seg[0][0])}" y1="${Y(h.seg[0][1])}" x2="${X(h.seg[1][0])}" y2="${Y(h.seg[1][1])}" stroke="var(--acc)" stroke-width="5" stroke-opacity=".3"/>`;
     s += h.snap === 'c' ? `<rect x="${c[0] - 6}" y="${c[1] - 6}" width="12" height="12" fill="none" stroke="var(--acc)" stroke-width="2"/>` : `<path d="M${c[0] - 6} ${c[1] - 6}L${c[0] + 6} ${c[1] + 6}M${c[0] + 6} ${c[1] - 6}L${c[0] - 6} ${c[1] + 6}" stroke="var(--acc)" stroke-width="2"/>`; }
   if (ui.placeDim && ui.dimA) { const a = [X(ui.dimA.x), Y(ui.dimA.y)];
-    s += `<circle cx="${a[0]}" cy="${a[1]}" r="6" fill="none" stroke="var(--acc)" stroke-width="2.5"/><text x="${a[0] + 10}" y="${a[1] - 10}" font-size="12" fill="var(--acc)" font-weight="700" paint-order="stroke" stroke="var(--cv)" stroke-width="3">partenza · tocca ${pl.cuore ? 'lo spigolo opposto' : 'il filo di arrivo'}</text>`; }
+    s += `<circle cx="${a[0]}" cy="${a[1]}" r="6" fill="none" stroke="var(--acc)" stroke-width="2.5"/><text x="${a[0] + 10}" y="${a[1] - 10}" font-size="12" fill="var(--acc)" font-weight="700" paint-order="stroke" stroke="var(--cv)" stroke-width="3">partenza · tocca ${pl.cuore ? (ui.placeDim === true ? 'lo spigolo di arrivo' : 'lo spigolo opposto') : 'il filo di arrivo'}</text>`; }
   if (ui.incl && !ui.incl.done) s += inclDraw(X, Y);
   // quote esterne delle facciate
   ui.fbb = new Map();
@@ -3460,7 +3461,7 @@ function bindCanvas() {
       Mano.punti(e, pos).forEach(q => { const l = inkS[inkS.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) >= 1) inkS.push(q); }); Mano.vivo(inkS, INKC[ui.inkc || 0]); inkHold(p, inkS); return; }
     if (gom && ptrs.size === 1) { const a = gom.p, n = Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / 8) || 1; for (let i = 1; i <= n; i++) gomAt([a[0] + (p[0] - a[0]) * i / n, a[1] + (p[1] - a[1]) * i / n], gom); gom.p = p; return; }
     if (pinch && ptrs.size >= 2) { ui.prima = null; const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; ui.view.s = Math.max(6, Math.min(400, pinch.s * d / pinch.d)); ui.view.x = pinch.wx - mx / ui.view.s; ui.view.y = pinch.wy - (ui.H - my) / ui.view.s; draw(); return; }
-    if (boxTap) { if (Math.hypot(p[0] - boxTap.p[0], p[1] - boxTap.p[1]) > 8) { if (boxTap.hb.kind === 'q' && ui.mode !== 'draw') { const d = (piano().dims || []).find(x => x.id === boxTap.hb.id); if (d) dmDrag = {d, p0:boxTap.p, o0:d.o, moved:false}; } else if (ui.mode === 'select') { pan = {p:boxTap.p, vx:ui.view.x, vy:ui.view.y, moved:true}; } boxTap = null; } else return; }
+    if (boxTap) { if (Math.hypot(p[0] - boxTap.p[0], p[1] - boxTap.p[1]) > 8) { const lq = ui.mode !== 'draw' && piano().cuore && Scrivi.linea(boxTap.hb); if (lq) dmDrag = {d:lq, p0:boxTap.p, o0:lq.o, moved:false}; else if (boxTap.hb.kind === 'q' && ui.mode !== 'draw') { const d = (piano().dims || []).find(x => x.id === boxTap.hb.id); if (d) dmDrag = {d, p0:boxTap.p, o0:d.o, moved:false}; } else if (ui.mode === 'select') { pan = {p:boxTap.p, vx:ui.view.x, vy:ui.view.y, moved:true}; } boxTap = null; } else return; }
     if (dmDrag) { const dx = p[0] - dmDrag.p0[0], dy = p[1] - dmDrag.p0[1];
       if (!dmDrag.moved && Math.hypot(dx, dy) > 5) { pushUndo(); dmDrag.moved = true; }
       if (dmDrag.moved) { dmDrag.d.o = r4(dmDrag.o0 + (dmDrag.d.H ? -dy : dx) / ui.view.s); draw(); } return; }
@@ -3495,7 +3496,7 @@ function bindCanvas() {
     if (bgTap) { const q = bgTap; bgTap = null; if (Math.hypot(p[0] - q[0], p[1] - q[1]) <= 12) bgCalTap(q); return; }
     if (bgDrag) { const d = bgDrag; bgDrag = null; if (d.moved) { undemo(); save(); } return; }
     if (dimTap) { dimTap = null; placeDimAt(p); return; }
-    if (dmDrag) { const d = dmDrag; dmDrag = null; if (!d.moved) { ui.sel = {k:'q', id:d.d.id}; draw(); renderSide(); } else { undemo(); save(); } return; }
+    if (dmDrag) { const d = dmDrag; dmDrag = null; if (!d.moved) { ui.sel = {k:'q', id:d.d.id}; draw(); renderSide(); } else { undemo(); if (piano().cuore) update(true); else save(); } return; }
     if (nordTap) { const q = nordTap; nordTap = null; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 12) return;
       pushUndo(); undemo(); piano().nord = {x:r4(WX(q[0])), y:r4(WY(q[1]))}; ui.placeNord = false; updTools(); draw(); save();
       toast('Nord posato. Con «Seleziona» toccalo per orientarlo (anche con la bussola del tablet).'); return; }
@@ -4357,7 +4358,7 @@ function dimAt(p) { if (!lUse('Q') || piano().cuore) return null;
 }
 // la quota si aggancia solo al filo dei muri: spigoli (entro 14 px) o un punto su una faccia (entro 18 px); altrove niente
 function dimSnap(p) {
-  if (piano().cuore) return null;
+  if (piano().cuore) return Scrivi.gancio(p);
   const wx = WX(p[0]), wy = WY(p[1]), s = ui.view.s; let best = null, bd = 14 / s;
   (G.walls || []).forEach(wl => wl.pts.forEach(q => { const d = Math.hypot(q[0] - wx, q[1] - wy); if (d < bd) { bd = d; best = {x:q[0], y:q[1], snap:'c'}; } }));
   if (best) return best;
@@ -5056,7 +5057,7 @@ document.addEventListener('click', e => {
     if (fm.dataset.auto && !fm.classList.contains('on')) { const last = (ui.flyLast && ui.flyLast[g.dataset.g]) || g.querySelector('.tfly button'); last.click(); ui.flyAuto = last; }   // appena acceso aprendo il gruppo: toccarne la voce lo conferma, non lo spegne
     g.classList.add('open'); { const m = g.querySelector('.tfly'); m.style.marginLeft = 0; const r = m.getBoundingClientRect(), d = Math.max(6 - r.left, 0) || Math.min(innerWidth - 6 - r.right, 0); m.style.marginLeft = d + 'px'; m.style.setProperty('--fr', -d + 'px'); } return; }   // in verticale il gruppo non esce dallo schermo
   const gdb = e.target.closest('[data-guide]'); if (gdb) { if (ui.guide) { closeInline(true); stopGuide(); } else startGuide(); return; }
-  const fs = e.target.closest('.tfly button'); if (fs) { closeFly(); const conferma = ui.flyAuto === fs; ui.flyAuto = null; if (fs.classList.contains('on') && fs.dataset.mode) { if (piano().cuore && ui.mode !== 'select' && !conferma) { ui.mode = 'select'; ui.sezA = null; updTools(); draw(); } return; } if (fs.classList.contains('on') && !piano().cuore) return; }
+  const fs = e.target.closest('.tfly button'); if (fs) { closeFly(); const conferma = ui.flyAuto === fs; ui.flyAuto = null; if (fs.classList.contains('on') && fs.dataset.mode) { if (piano().cuore && ui.mode !== 'select' && !conferma) { ui.mode = 'select'; ui.sezA = null; updTools(); draw(); } return; } if (fs.classList.contains('on') && (conferma || !piano().cuore)) return; }
   else if (!e.target.closest('.tg')) closeFly();
   const bgb = e.target.closest('[data-bg]'); if (bgb) { ui.bgCal = null; ui.bgMove = false; ui.sel = ui.sel && ui.sel.k === 'bg' ? null : {k:'bg'}; updTools(); draw(); renderSide(); return; }
   if (ui.sel && ui.sel.k === 'bg') { const idb = e.target.id, bg = piano().bg;
@@ -5071,7 +5072,7 @@ document.addEventListener('click', e => {
   const dg = e.target.closest('[data-diag]'); if (dg) { ui.placeDim = ui.placeDim === 'diag' ? false : 'diag'; ui.dimA = null; ui.dimHover = null; ui.place = null; ui.placeSc = false; ui.placeFoto = false; ui.placeNord = false; ui.ghost = null; updTools(); draw();
     if (ui.placeDim) toast('Diagonale: tocca uno spigolo della stanza e poi quello opposto, poi scrivi la misura. Se la stanza è a 90° fa da controllo; se un muro è obliquo lo mette al suo posto.'); return; }
   const dq = e.target.closest('[data-dim]'); if (dq) { ui.placeDim = ui.placeDim === true ? false : true; ui.dimA = null; ui.dimHover = null; ui.place = null; ui.placeSc = false; ui.placeFoto = false; ui.placeNord = false; ui.ghost = null; updTools(); draw();
-    if (ui.placeDim) toast('Quota: tocca il filo di partenza e quello di arrivo (facce o spigoli dei muri, spallette dei vani); tenendo premuto vedi dove si aggancia. Poi scrivi la misura.'); return; }
+    if (ui.placeDim) toast(piano().cuore ? 'Quota: tocca i due spigoli, di muri o di aperture, poi scrivi la misura. Il numero si trascina per spostare la linea.' : 'Quota: tocca il filo di partenza e quello di arrivo (facce o spigoli dei muri, spallette dei vani); tenendo premuto vedi dove si aggancia. Poi scrivi la misura.'); return; }
   if (e.target.closest('[data-ap],[data-sc],[data-foto],[data-nord],[data-nt]') && ui.placeDim) { ui.placeDim = false; ui.dimA = null; ui.dimHover = null; }
   const md = e.target.closest('[data-mode]'); if (md) { ui.sezA = null; ui.bgCal = null; ui.bgMove = false; ui.winA = null; ui.winArm = false; ui.placeDim = false; ui.dimA = null; ui.dimHover = null; ui.place = null; ui.placeSc = false; ui.placeNord = false; ui.morePt = null; showMore(); ui.ghost = null; ui.mode = md.dataset.mode; if (md.dataset.tw) ui.newType = md.dataset.tw; if (ui.sel && ui.sel.k === 'bg') ui.sel = null; updTools(); draw(); renderSide();
     if (ui.mode === 'linea') toast('Linea: trascina la penna da dove parti a dove arrivi. Si aggancia a spigoli, estremi e incroci (quadratino blu) e va dritta in orizzontale o in verticale. Poi scrivi la lunghezza.');

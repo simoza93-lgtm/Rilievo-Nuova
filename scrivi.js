@@ -16,7 +16,7 @@ const Scrivi = (() => {
   const verso = (g, l) => { const e = C.norm(l.P, l.Q), n = [-e[1], e[0]]; return C.dentro(piu(medio(l.P, l.Q), n, .04), g.P) === !g.f ? n : [-n[0], -n[1]]; };   // dal lato verso la stanza
 
   /* ---- comandi non ancora collegati (elenco spiegato in DA COLLEGARE.md) ---- */
-  const BLOCCHI = {'[data-dim]': 'Quota libera', '#bIncl': 'Sistema inclinando un muro', '#bFuoriSq': 'Rendi la stanza fuori squadra', '#bMkObl,#bMkStr': 'Rendi obliquo o dritto', '#bLinkS,#bLinkAll': 'Riporta la scala sugli altri piani',
+  const BLOCCHI = {'#bIncl': 'Sistema inclinando un muro', '#bFuoriSq': 'Rendi la stanza fuori squadra', '#bMkObl,#bMkStr': 'Rendi obliquo o dritto', '#bLinkS,#bLinkAll': 'Riporta la scala sugli altri piani',
     '#bDxf,[data-pdxf]': 'Importa DXF', '[data-st="varco"],[data-varco]': 'Varco della scala', '#bAddAp,#bClrMis,[data-run],[data-faci],[data-fac],[data-q],[data-w="filo"],[data-w="dm"],[data-w="rient"],[data-w="rif"],[data-w="mis"]': 'Campi del vecchio pannello del muro'};
   const chiuso = Object.keys(BLOCCHI).join(','), libero = '#qpan,#bUndo,#bFit,#bZoom,#zpan,#bGrafica,#bRotL,#bRotR,#bRot0,#bFull,#bBack,.mpop,dialog';
   const ferma = e => { e.preventDefault(); e.stopImmediatePropagation(); };
@@ -72,7 +72,7 @@ const Scrivi = (() => {
       const [P, Q] = angoli(g, i), nodi = [{ref: P, a: l.P}, ...A.map(x => ({ref: {ap: x.o.id}, da: x.da, a: x.a, o: x.o})), {ref: Q, da: l.Q}], e = C.norm(l.P, l.Q), n = verso(g, l);
       for (let j = 0; j + 1 < nodi.length; j++) { const x = nodi[j], y = nodi[j + 1], d = C.distanza(S.M, S.u, S.fis, x.ref, y.ref); out.push({r, n, e, a: x.ref, b: y.ref, p: x.a, q: y.da, par: parziale(S, x.ref, y.ref), v: d.v, det: d.det}); if (y.o) out.push({r, n, e, p: y.da, q: y.a, o: y.o}); }
       S.st.par.filter(p => !p.persa && !out.some(z => z.par === p)).forEach(p => { const f = nodi.findIndex(x => stesso(S, x.ref, p.a)), h = nodi.findIndex(x => stesso(S, x.ref, p.b)); if (f < 0 || h < 0) return; const [x, y] = f < h ? [nodi[f], nodi[h]] : [nodi[h], nodi[f]]; out.push({r, n, e, a: x.ref, b: y.ref, p: x.a, q: y.da, par: p, v: p.v, det: true, lunga: true}); }); }))); return out; }
-  const orfane = S => { const cat = catene(S); return S.st.par.filter(p => !p.persa && !cat.some(z => z.par === p)); };   // tra due porte divise da un tramezzo: nessuna stanza le vede più
+  const orfane = S => { const cat = catene(S); return S.st.par.filter(p => !p.persa && !p.q && !cat.some(z => z.par === p)); };   // tra due porte divise da un tramezzo: nessuna stanza le vede più
   // posa o sposta; l'apertura dell'app (tipo, altezze, verso) resta la stessa e si lega con cu. Torna quante distanze scritte sono cadute
   function posa(gh) { const pl = piano(), S = inizio(), st = pl.cuore, k = pl.walls.indexOf(gh.w), I = gh.I, m = gh.s0 + gh.l / 2, c = giu(I.obl ? apPt(I, m, 0) : I.H ? [I.a.x + m, I.a.y + (I.o || 0)] : [I.a.x + (I.o || 0), I.a.y + m]);
     C.riporta(S, S.u); const w = st.walls[k], qui = C.suSeg(c, w.a, w.b).q, pt = giu([gh.wx, gh.wy]); let o = gh.ap && st.ap.find(o => o.id === gh.ap.cu), tolte = 0;
@@ -84,10 +84,12 @@ const Scrivi = (() => {
   function togliAp(id) { const a = piano().walls.flatMap(w => w.ap || []).find(a => a.id === id); if (!a || !a.cu) return toast(NO); const S = inizio(), st = st_(); C.riporta(S, S.u); st.ap = st.ap.filter(o => o.id !== a.cu); tieni(p => p.a.ap !== a.cu && p.b.ap !== a.cu); update(true); }
 
   /* ---- la casella che si sta scrivendo (hb): si ritrova per nome della stanza e posto, mai per riferimento a un calcolo vecchio ---- */
-  const rif = x => x && (x.ap ? 'a' + x.ap : x.c), chiave = hb => ['c', hb.t, hb.r, hb.f, hb.i, hb.m, hb.ap, rif(hb.a), rif(hb.b)].join(':');
+  const rif = x => x && (x.ap ? 'a' + x.ap + (x.e || '') : x.x ? x.x.join('_') : (x.r || '') + x.c), chiave = hb => ['c', hb.t, hb.r, hb.f, hb.i, hb.m, hb.ap || hb.id, rif(hb.a), rif(hb.b)].join(':');
   function trova(S, hb) { const st = S.st, r = S.rooms.find(r => r.nome === hb.r), pt = c => C.pt(S.M, S.u, c);
     if (hb.t === 'w') { const o = st.ap.find(o => o.id === hb.ap), z = o && C.apertura(S.M, S.u, o); return z && {o, v: o.lp ? null : o.w, seg: [piu(z.c, z.e, -o.w / 2), piu(z.c, z.e, o.w / 2)], testo: 'Larghezza · ' + nomeAp(o.id)}; }
-    if (hb.t === 'm') { const m = st.mis[hb.m]; return m && !m.persa && {vecchia: m, base: m, v: m.v, seg: [pt(m.A), pt(m.B)], testo: (m.diag ? 'Diagonale · ' : 'Misura su più lati · ') + (m.st || '')}; }
+    if (hb.t === 'm') { const m = st.mis[hb.m]; return m && !m.persa && {vecchia: m, base: m, v: m.v, seg: [pt(m.A), pt(m.B)], testo: m.q ? 'Quota libera' : (m.diag ? 'Diagonale · ' : 'Misura su più lati · ') + (m.st || '')}; }
+    if (hb.t === 'n') { const d = (piano().dims || []).find(d => d.id === hb.id); return d && {d, v: num(d.v), seg: [d.a, d.b].map(e => giu([e.x, e.y])), testo: 'Quota libera · vale solo come nota'}; }
+    if (hb.t === 'q') { const L = ganci(S), f = x => L.find(y => x.ap ? y.ap === x.ap && y.e === x.e : x.x ? C.dist(y.P, x.x) < .01 : y.r === x.r && y.c === x.c), a = f(hb.a), b = f(hb.b), q = {H: hb.H, o: hb.o}; return a && b && {a, b, q, nota: hb.nota, base: a.A && b.A && {A: a.A, B: b.A, q}, v: null, seg: [a.P, b.P], testo: 'Quota libera' + (hb.nota ? ' · vale solo come nota: ' + hb.nota : '')}; }
     if (!r) return null;
     if (hb.t === 'l') { const g = giri(r)[hb.f], l = g && g.lati[hb.i]; return l && {vecchia: l.mis, base: l.m, v: l.mis ? l.mis.v : null, prop: l.det ? C.dist(l.P, l.Q) : null, seg: [l.P, l.Q], testo: (hb.ris ? 'Risega del dente · ' : g.f ? 'Lato del vano · ' : 'Lato · ') + r.nome}; }
     const cor = punti(r), f = x => x.ap ? {ap: x.ap} : cor[x.c] && {A: cor[x.c].A, P: C.misura(S, {A: cor[x.c].A, B: cor[x.c].A}, 0).P}, a = f(hb.a), b = f(hb.b); if (!a || !b) return null;
@@ -96,12 +98,16 @@ const Scrivi = (() => {
     return {par: p, a, b, v: p ? p.v : null, seg: hb.seg || [es(a), es(b)], testo: 'Distanza ' + (a.ap && b.ap ? 'tra ' + nomeAp(a.ap).toLowerCase() + ' e ' + nomeAp(b.ap).toLowerCase() : 'dallo spigolo a ' + nomeAp(a.ap || b.ap).toLowerCase()) + ' · ' + r.nome}; }
   const info = hb => { const S = S_(), z = S && trova(S, hb); return z && {old: z.v === null || z.v === undefined ? '' : fN(z.v), ph: z.prop ? 'prop. ' + f2(z.prop) : z.o && z.o.lp ? 'prop. ' + f2(z.o.w) : 'm', sub: z.testo, seg: z.seg.map(p => Ponte.A(piano(), p))}; };
   function scrivi(hb, t) { const v = t ? num(t) : null, st = st_(); let S = C.calcola(st), z = trova(S, hb); if (!z) return draw();
+    if (hb.t === 'q' && v === null) return draw();
     if (hb.t === 'w' && v !== null) { const l = S.rooms.flatMap(giri).flatMap(g => g.lati.filter((l, i) => g.rm.sides[i].segs.includes(z.o.k)))[0]; if (l && l.det && v > C.dist(l.P, l.Q) + .01) { toast(`Il lato è lungo ${f2(C.dist(l.P, l.Q))}: non ci sta.`); return false; } }
     S = inizio(); z = trova(S, hb); tutto = visibile();
     if (hb.t === 'w') { if (v === null) z.o.lp = 1; else { z.o.w = v; delete z.o.lp; } return fine(); }
     if (hb.t === 'p') { if (z.par && v === null) { C.riporta(S, S.u); tieni(p => p !== z.par); } else if (z.par) z.par.v = v; else if (v !== null) st.par.push({a: z.a.ap ? z.a : {P: z.a.P}, b: z.b.ap ? z.b : {P: z.b.P}, v}); return fine(); }
+    if (hb.t === 'n') { if (v === null) piano().dims = piano().dims.filter(d => d !== z.d); else z.d.v = fN(v); return fine(); }
+    if (hb.nota) { const pl = piano(), e = x => { const p = Ponte.A(pl, x.P); return dimEndFor(pl, {x: p[0], y: p[1]}); }; (pl.dims = pl.dims || []).push({id: uid(), nota: 1, ...z.q, a: e(z.a), b: e(z.b), v: fN(v)}); return fine(); }
+    if (hb.t === 'q' && !z.base) { const e = x => x.ap ? {ap: x.ap} : {P: C.misura(S, {A: x.A, B: x.A}, 0).P}; st.par.push({a: e(z.a), b: e(z.b), v, q: z.q}); return fine(); }
     if (z.vecchia) st.mis = st.mis.filter(m => m !== z.vecchia); if (v === null) { C.riprova(st); return fine(); }
-    const {A, B, k, kn, diag} = z.base, m = Object.assign(C.misura(S, diag ? {A, B, diag} : {A, B, k, kn}, v), {att: true}); st.mis.push(m);
+    const {A, B, k, kn, diag, q: lib} = z.base, m = Object.assign(C.misura(S, diag ? {A, B, diag} : {A, B, k, kn}, v), {att: true}, lib && {q: lib}); st.mis.push(m);
     if (hb.ris) { C.riprova(st); fine(); if (m.att) toast('Risega segnata, in attesa: rimisura la parte del muro che si è spostata e va a posto.'); return; }
     q = {coda: [m], cambiato: false}; avanti(); }
 
@@ -133,7 +139,7 @@ const Scrivi = (() => {
     if (dente && dente.frecce) d.innerHTML = '<h2>Quale parte si sposta?</h2><p>Tocca la freccia dalla parte del muro che si sposta, nel verso giusto. La profondità la trova l’app con le misure.</p>' + giu;
     else if (dente || !q) d.innerHTML = '<h2>Dove comincia il dente?</h2><p>Tocca il punto sul muro.</p>' + giu;
     else { const {m, e} = q, x = q.i === null ? null : e.cand[q.i], perche = e.tipo === 'dubbio' ? `Nel disegno era circa <b>${f2(e.prev)}</b>: è molto diverso.` : e.accavalla ? 'Con questa misura due stanze si accavallerebbero.' : `Dalle altre misure risultava <b>${f2(e.prev)}</b>: ${f2(Math.abs(m.v - e.prev))} di differenza.`;
-      d.innerHTML = `<h2>${esc(m.st || '')}: hai scritto ${f2(m.v)}</h2><p>${perche}</p>${e.tipo === 'dubbio' ? b('giusta', 'È giusta, il disegno era impreciso', 'pri') : ''}
+      d.innerHTML = `<h2>${esc(m.st || (m.q ? 'Quota' : 'Misura'))}: hai scritto ${f2(m.v)}</h2><p>${perche}</p>${e.tipo === 'dubbio' ? b('giusta', 'È giusta, il disegno era impreciso', 'pri') : ''}
       ${e.cand.length ? '<p><b>C’è un dente o un muro diverso?</b> Tocca una voce per vederla sulla pianta.</p>' : '<p>Non trovo un muro che spieghi la differenza.</p>'}
       ${e.cand.map((c, i) => b(i, (c.sp ? '' : 'Dente di ' + f2(c.d) + ' – ') + esc(c.testo), 'voce' + (c === x ? ' su' : '')) + (c === x ? b('si', 'Sì, è questo', 'pri') : '')).join('')}
       ${b('altrove', 'Il dente è altrove: tocco il muro')}${b('rifai', 'Misura da ricontrollare: non metterla')}${b('dopo', 'Decido dopo')}`; } }
@@ -147,10 +153,41 @@ const Scrivi = (() => {
     dente = {k: w.k, t: w.t, p: w.q, frecce: [[-1, W.a], [1, W.b]].flatMap(([d, nodo]) => [-1, 1].map(v => ({n: nodo, verso: v, p: piu(piu(w.q, e, d * 62 / s), n, v * 34 / s), g: Math.round(Math.atan2(n[1] * v, n[0] * v) * 180 / Math.PI)})))}; pannello(); draw(); }
 
   /* ---- diagonale: due spigoli della stessa stanza (anche di un vano in mezzo) ---- */
-  function diagonale(p) { const S = Ponte.S, c = daScr(p), A = ui.dimA, x = S.rooms.filter(r => !A || r.nome === A.r).flatMap(r => punti(r).map((v, i) => { const z = scr(v.P); return {r: r.nome, c: i, d: Math.hypot(z[0] - p[0], z[1] - p[1]) + (C.dentro(c, r.P) ? 0 : 12), P: v.P}; })).sort((a, b) => a.d - b.d)[0]; ui.dimHover = null;
+  function diagonale(p) { if (ui.placeDim === true) return quota(p); const S = Ponte.S, c = daScr(p), A = ui.dimA, x = S.rooms.filter(r => !A || r.nome === A.r).flatMap(r => punti(r).map((v, i) => { const z = scr(v.P); return {r: r.nome, c: i, d: Math.hypot(z[0] - p[0], z[1] - p[1]) + (C.dentro(c, r.P) ? 0 : 12), P: v.P}; })).sort((a, b) => a.d - b.d)[0]; ui.dimHover = null;
     if (!x || x.d > 45) { draw(); toast(A ? 'La diagonale resta nella stessa stanza: tocca un suo spigolo.' : 'La diagonale va da spigolo a spigolo: tocca l’angolo della stanza.'); return; }
     if (!A) { const a = Ponte.A(piano(), x.P); ui.dimA = {r: x.r, c: x.c, x: a[0], y: a[1]}; draw(); toast('Ora tocca lo spigolo opposto, nella stessa stanza.'); return; }
     if (x.c === A.c) { toast('È lo stesso spigolo: tocca quello opposto.'); return; } ui.dimA = null; ui.placeDim = false; updTools(); draw(); openInline({kind: 'c', t: 'g', r: x.r, a: {c: A.c}, b: {c: x.c}}); }
+
+  /* ---- quota libera: tra due spigoli è una misura del cuore (m.q = dove sta la linea), con un'apertura è una parziale (p.q);
+     dove il cuore non può usarla resta una nota (pl.dims, nota: 1), e la casella lo dice ---- */
+  function ganci(S) { if (S.ganci) return S.ganci; const L = S.ganci = S.rooms.flatMap(r => punti(r).map((v, c) => ({r: r.nome, c, A: v.A, P: v.P})));
+    Ponte.veri(S.st).forEach(o => { const z = C.apertura(S.M, S.u, o); if (z) [-1, 1].forEach(e => [-1, 1].forEach(f => L.push({ap: o.id, e, z, P: piu(piu(z.c, z.e, e * o.w / 2), z.n, f * z.th / 2)}))); });
+    G.walls.forEach(w => w.pts.forEach(p => { const P = giu(p); if (!L.some(x => C.dist(x.P, P) < .02)) L.push({x: 1, P}); })); return L; }
+  function gancio(p) { const S = S_(); if (!S || ui.placeDim !== true) return null; const b = ganci(S).map(x => { const z = scr(x.P); return {...x, d: Math.hypot(z[0] - p[0], z[1] - p[1])}; }).sort((a, b) => a.d - b.d)[0]; if (!b || b.d > 40) return null; const a = Ponte.A(piano(), b.P); return {...b, x: a[0], y: a[1], snap: 'c'}; }
+  // che cosa diventa la quota tra i due punti toccati: la casella da aprire
+  function qualeQuota(S, A, B) { const {M} = S, d = C.sub(B.P, A.P), H = Math.abs(d[0]) >= Math.abs(d[1]), i = H ? 0 : 1, lungo = z => Math.abs(z.e[i]) > .9999;
+    if (A.ap && A.ap === B.ap) return A.e !== B.e ? {t: 'w', ap: A.ap} : null;
+    const vicino = (x, y) => !x.ap || C.dot(C.sub(y.P, x.z.c), x.z.e) * x.e > 0, rif = x => x.ap ? {ap: x.ap, e: x.e} : x.A ? {r: x.r, c: x.c} : {x: x.P};
+    const lato = (a, b) => { for (const r of S.rooms) for (const g of giri(r)) for (let j = 0; j < g.lati.length; j++) { const E = angoli(g, j), Z = sulLato(S, g, j), su = x => x.ap ? Z.some(z => z.o.id === x.ap) : x.r === r.nome && E.some(e => e.c === x.c); if (su(a) && su(b)) return a.ap || b.ap ? {t: 'p', r: r.nome, a: a.ap ? {ap: a.ap} : {c: a.c}, b: b.ap ? {ap: b.ap} : {c: b.c}} : {t: 'l', r: r.nome, f: g.f, i: j}; } return null; };
+    const app = p => Ponte.A(piano(), p), fuori = (a, b, x) => { const p = app(A.P), m = app(medio(A.P, B.P)), dentro = s => (H ? G.compAt(m[0], p[1] + s * .6) : G.compAt(p[0] + s * .6, m[1])) >= 0, s = !dentro(1) && dentro(-1) ? -1 : 1; return {t: 'q', r: '', H, o: r4(p[H ? 1 : 0] + s * .6 - app(a.P)[H ? 1 : 0]), a: rif(a), b: rif(b), ...x}; };
+    const nota = t => fuori(A, B, {nota: t});
+    if (!vicino(A, B) || !vicino(B, A)) return nota('arriva al bordo lontano dell’apertura');
+    const l = lato(A, B); if (l) return l; if (!(A.A || A.ap) || !(B.A || B.ap)) return nota('un punto è all’esterno delle stanze');
+    if (A.ap || B.ap) { if (![A, B].every(x => !x.ap || lungo(x.z))) return nota('non corre lungo il muro dell’apertura'); const p = parziale(S, A.ap ? {ap: A.ap} : A, B.ap ? {ap: B.ap} : B); return p ? hbPar(S, p) : fuori(A, B); }
+    // il cuore sceglie la direzione dal verso tra i due spigoli: se sono troppo di traverso si passa allo spigolo gemello, sulla stessa faccia di muro
+    const chi = x => [[x.A.a, x.A.sa], [x.A.b, x.A.sb]].filter(([k]) => !M.W[k].o && M.W[k].H !== H).map(([k, s]) => M.run[k] + '/' + s + '/' + (M.W[k].off + s * M.W[k].th / 2).toFixed(3)), gemelli = x => ganci(S).filter(y => y.A && (y.r === x.r && y.c === x.c || chi(y).some(k => chi(x).includes(k))));
+    const prova = (a, b) => { const m = C.misura(S, {A: a.A, B: b.A}, 0), v = C.sub(m.Q, m.P); C.verso(M, m); return !M.W[m.k].o && M.W[m.k].H === H && Math.abs(v[i]) >= 2 * Math.abs(v[1 - i]); }, passi = (a, b) => C.dist(a.P, A.P) + C.dist(b.P, B.P);
+    const c = gemelli(A).flatMap(a => gemelli(B).map(b => [a, b])).sort((x, y) => passi(...x) - passi(...y)).find(x => prova(...x)); if (!c) return nota('tra questi due punti non c’è un muro dritto da seguire');
+    const n = c.map(x => C.nome(M, x.A)), g = S.st.mis.findIndex(m => !m.persa && !m.diag && [m.A, m.B].every(z => n.includes(C.nome(M, z)))); return lato(...c) || (g >= 0 ? {t: 'm', m: g} : fuori(...c)); }
+  // casella di una parziale messa come quota: la stanza è quella dello spigolo
+  function hbPar(S, p) { const s = p.a.ap ? p.b : p.a, k = s.A && C.nome(S.M, s.A); let r = S.rooms[0], c = -1; if (k) for (const z of S.rooms) { c = punti(z).findIndex(x => C.nome(S.M, x.A) === k); if (c >= 0) { r = z; break; } } const f = x => x.ap ? {ap: x.ap} : {c}; return {t: 'p', r: r.nome, a: f(p.a), b: f(p.b)}; }
+  function quota(p) { const S = S_(), q = gancio(p), A = ui.dimA && ganci(S).find(x => C.dist(x.P, ui.dimA.P) < .01); ui.dimHover = null;
+    if (!q) { draw(); return toast('La quota si aggancia agli spigoli dei muri e delle aperture: tocca più vicino.'); }
+    if (!A) { ui.dimA = q; draw(); return toast('Ora tocca lo spigolo di arrivo.'); }
+    const hb = C.dist(A.P, q.P) < .02 ? null : qualeQuota(S, A, q); if (!hb) { draw(); return toast('È lo stesso punto: tocca lo spigolo di arrivo.'); }
+    ui.dimA = null; ui.placeDim = false; updTools(); draw(); if (hb.nota) toast('Questa quota vale solo come nota: ' + hb.nota + '. Non sposta i muri.'); openInline({kind: 'c', ...hb}); }
+  // dove sta scritta la posizione della linea (si trascina)
+  const linea_ = hb => { const z = hb.kind === 'c' && 'mpn'.includes(hb.t) && S_() && trova(S_(), hb), x = z && (z.d || z.vecchia && z.vecchia.q || z.par && z.par.q); return x || null; };
 
   /* ---- che cosa manca: lo dice il cuore, stanza per stanza (serve a «Prossima» e ai Controlli) ---- */
   const inAttesa = r => S_().st.mis.some(m => (m.att || m.nt) && m.st === r.nome), definitiva = r => r.ok && !inAttesa(r);
@@ -170,15 +207,16 @@ const Scrivi = (() => {
   const motivo = r => { const n = r.lati.filter(l => !l.det).length, B = r.buchi.filter(b => !b.ok), k = B.reduce((s, b) => s + b.lati.filter(l => !l.det).length, 0); return !r.torna ? 'le sue misure non tornano tra loro' : inAttesa(r) ? 'ha una misura in attesa' : n ? quanti(n) : B.length ? 'manca il contorno del vano in mezzo' + (k ? ' (' + quanti(k) + ')' : '') : 'manca una diagonale o c’è una misura da rifare'; };
   const aperte = () => { const S = S_(); return S ? S.rooms.filter(r => vale(r) && !definitiva(r)) : []; };
   // misure che dopo un dente o un tramezzo non coincidono più con un lato intero: valgono ancora, quindi restano in vista
-  const sparse = S => { const L = new Set(S.rooms.flatMap(giri).flatMap(g => g.lati.map(l => l.mis))); return S.st.mis.filter(m => !m.persa && !m.diag && !L.has(m)); };
+  const sparse = S => { const L = new Set(S.rooms.flatMap(giri).flatMap(g => g.lati.map(l => l.mis))); return S.st.mis.filter(m => !m.persa && !m.diag && !m.q && !L.has(m)); };
   function avvisi() { const S = S_(); if (!S) return ''; const st = S.st, cat = catene(S), nm = r => r.ap ? nomeAp(r.ap).toLowerCase() : 'spigolo', w = t => `<div class="msg w">${t}</div>`, i = m => st.mis.indexOf(m), j = p => st.par.indexOf(p);
-    const riga = (t, az, c = 'e') => `<div class="msg ${c} curiga"><span>${t}</span>${az.map(([a, n]) => `<button class="sm" data-cu="${esc(a)}">${n}</button>`).join('')}</div>`, el = (t, L) => L.length ? `<h3>${t}</h3>` + L.join('') : '', M = m => `${esc(m.st || 'Misura')}: <b>${f2(m.v)}</b>`, togli = m => ['togliM:' + i(m), 'Togli'];
+    const riga = (t, az, c = 'e') => `<div class="msg ${c} curiga"><span>${t}</span>${az.map(([a, n]) => `<button class="sm" data-cu="${esc(a)}">${n}</button>`).join('')}</div>`, el = (t, L) => L.length ? `<h3>${t}</h3>` + L.join('') : '', M = m => `${esc(m.q ? 'Quota' : m.st || 'Misura')}: <b>${f2(m.v)}</b>`, togli = m => ['togliM:' + i(m), 'Togli'];
     return el('Misure in attesa', st.mis.filter(m => m.att && !m.persa).map(m => riga(M(m), [['decidi:' + i(m), 'Decidi'], togli(m)]))) + el('Misure senza più il loro muro', st.mis.filter(m => m.persa).map(m => riga(M(m), [togli(m)]))) + el('Misure su più lati (sommati)', sparse(S).filter(m => !m.att).map(m => riga(M(m), [togli(m)], 'o')))
       + el('Distanze da riprendere', [...orfane(S).map(p => [p, 'ora in mezzo c’è un muro']), ...st.par.filter(p => p.persa).map(p => [p, 'non trovo più lo spigolo'])].map(([p, t]) => riga(`<b>${f2(p.v)}</b> da ${nm(p.a)} a ${nm(p.b)}: ${t}`, [['togliP:' + j(p), 'Togli']])))
       + aZero(S).map(z => riga(`${esc(z.r)}: un dente è rimasto a zero. Scrivi la risega o rimisura la parte spostata.`, [['risega:' + z.f + ':' + z.i + ':' + z.r, 'Risega']])).join('')
       + st.par.filter(p => p.nt).map(p => { const z = cat.find(z => z.par === p); return w(`${z ? esc(z.r.nome) + ': ' : ''}da ${nm(p.a)} a ${nm(p.b)} hai scritto ${f2(p.v)}, ma con il totale e le altre parziali risulta ${f2(p.ris)} (${f2(Math.abs(p.v - p.ris))} di differenza)`); }).join('')
       + (cat.some(z => !z.o && !z.lunga && z.v < -.02 && z.a.ap && z.b.ap) ? w('Due aperture si accavallano: controlla le distanze') : '') + Ponte.veri(st).filter(o => (C.apertura(S.M, S.u, o) || {fuori: true}).fuori).map(o => w(`${nomeAp(o.id)} da ${f2(o.w)}: esce dal suo muro, da rimettere`)).join('')
       + st.mis.filter(m => m.nt).map(m => w(`${esc(m.st || '')}: ${f2(m.v)} non è rispettata nel disegno, da rimisurare`)).join('')
+      + (G.dims || []).filter(x => x.d.nota && x.known && Math.abs(x.diff) > C.TOL).map(x => w(`Quota ${f2(x.meas)} (solo nota): nel disegno risulta ${f2(x.len)}`)).join('')
       + (aperte().length ? '<h3>Da verificare</h3>' + aperte().map(r => `<div class="msg">${esc(r.nome)}: ${motivo(r)}</div>`).join('') : S.rooms.some(vale) ? '<div class="msg o">✓ Tutte le stanze tornano</div>' : ''); }
   const fatto = () => { const r = piano().cuore ? aperte() : []; return r.length ? 'Lati finiti, ma resta da sistemare: ' + r.map(r => r.nome + ' (' + motivo(r) + ')').join(', ') + '. Guarda i Controlli.' : ''; };
   function azione(t) { const [k, x, ...y] = t.split(':'), st = st_();
@@ -211,17 +249,21 @@ const Scrivi = (() => {
     const tocco = (b, hb) => { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2, w = Math.max(26, b[2] - b[0]), z = Math.max(26, b[3] - b[1]); ui.pbb.push({box: [x - w / 2, y - z / 2, w, z], hb}); };
     const acceso = hb => ui.inl && ui.inl.key === chiave(hb) || ui.guide && ui.guide.cur === chiave(hb);
     // prova le posizioni in ordine, poi un po' più piccola; senza posto non si scrive e torna avvicinandosi
-    const quota = (posti, t, c, a, fs, preso, hb) => { for (const k of [1, .8, .65]) { const f = fs * k; if (f < 8) break; const w = largo(t, f) + (preso ? f * .75 : 0), hh = f * 1.05, p = posti.map(scr).find(p => lib(riq(p, w, hh, a))); if (!p) continue; const b = riq(p, w, hh, a); pieni.push(b); tocco(b, hb); if (acceso(hb)) c = 'var(--acc)';
+    const quota_ = (posti, t, c, a, fs, preso, hb) => { for (const k of [1, .8, .65]) { const f = fs * k; if (f < 8) break; const w = largo(t, f) + (preso ? f * .75 : 0), hh = f * 1.05, p = posti.map(scr).find(p => lib(riq(p, w, hh, a))); if (!p) continue; const b = riq(p, w, hh, a); pieni.push(b); tocco(b, hb); if (acceso(hb)) c = 'var(--acc)';
         T.push(`<g class="cuq" color="${c}" transform="translate(${n1(p[0])} ${n1(p[1])}) rotate(${n1(a)})"><text x="${preso ? n1(-f * .36) : 0}" y="0" fill="${c}" font-size="${n1(f)}" font-weight="${preso ? 700 : 500}" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="var(--cv)" stroke-width="3">${t}</text>${preso ? `<g transform="translate(${n1(w / 2 - f * .3)} 0) scale(${(f / 16).toFixed(2)})">${LUC}</g>` : ''}</g>`); return p; } return null; };
     const lungo = (a, b, n, k, w) => [.5, .68, .32, .82, .18].filter((t, i) => !i || Math.min(t, 1 - t) * C.dist(a, b) * s > w / 2).map(t => piu([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], n, k / s));
     const manca = (p, hb) => { const z = scr(p); T.push(`<circle cx="${n1(z[0])}" cy="${n1(z[1])}" r="${n1(Math.max(3.5, 5 * K))}" fill="var(--todo)" stroke="var(--cv)" stroke-width="1.5"/>`); tocco([z[0], z[1], z[0], z[1]], hb); };
     S.rooms.filter(vale).flatMap(r => giri(r).flatMap(g => g.lati.map((l, i) => ({r, g, l, i})))).sort((a, b) => !!b.l.mis - !!a.l.mis).forEach(({r, g, l, i}) => { const hb = {kind: 'c', t: 'l', r: r.nome, f: g.f, i}, no = !l.mis && !l.det, att = l.mis && l.mis.att, c = l.mis ? (att ? 'var(--bad)' : 'var(--ink)') : l.det ? 'var(--ok)' : 'var(--todo)', D = C.dist(l.P, l.Q), px = D * s; if (!far || no || att) h += linea(l.P, l.Q, c, far ? 2 : 3, no ? 'stroke-dasharray="7 5"' : '');
       const t = l.mis ? f2(l.mis.v) : l.det ? f2(D) : '?', w = largo(t, FS) + (l.mis ? FS * .75 : 0), n = verso(g, l), corto = px < w; if (!no && (px < 10 || (far && corto))) return;
-      const dove = quota(corto ? [piu(medio(l.P, l.Q), n, (w / 2 + 6) / s)] : lungo(l.P, l.Q, n, 13 * K, w), t, c, corto ? giro(n) : no ? 0 : giro(C.norm(l.P, l.Q)), FS, !!l.mis, hb); if (!dove && (no || att)) manca(piu(medio(l.P, l.Q), n, 8 / s), hb); });
+      const dove = quota_(corto ? [piu(medio(l.P, l.Q), n, (w / 2 + 6) / s)] : lungo(l.P, l.Q, n, 13 * K, w), t, c, corto ? giro(n) : no ? 0 : giro(C.norm(l.P, l.Q)), FS, !!l.mis, hb); if (!dove && (no || att)) manca(piu(medio(l.P, l.Q), n, 8 / s), hb); });
     catene(S).filter(z => vale(z.r)).sort((a, b) => !!b.par - !!a.par).forEach(z => { const hb = z.o ? {kind: 'c', t: 'w', r: z.r.nome, ap: z.o.id} : hbPezzo(z), no = z.o ? z.o.lp : !z.par && !z.det, c = no ? 'var(--todo)' : z.o ? 'var(--mut)' : z.par ? (z.par.nt ? 'var(--bad)' : 'var(--ink)') : 'var(--ok)', k = (z.lunga ? 66 : 32) * K, a = piu(z.p, z.n, k / s), b = piu(z.q, z.n, k / s), px = C.dist(a, b) * s, t = z.o ? f2(z.o.w) : z.par ? f2(z.par.v) : z.det ? f2(z.v) : '?', fs = 15 * K; if (px < 3) return;
       if (!far) { h += linea(a, b, c, 1.4); [a, b].forEach(p => { h += linea(piu(p, z.n, -4 / s), piu(p, z.n, 4 / s), c, 1.4); }); } else if (px < largo(t, fs) && !no) return;
-      const dove = quota(lungo(a, b, z.n, 11 * K, largo(t, fs) + (z.par ? fs * .75 : 0)), t, c, giro(z.e), fs, !!z.par, hb); if (!dove && no) manca(medio(a, b), hb); });
-    const libera = (a, b, m, i, c) => { const e = C.norm(a, b), n = [-e[1], e[0]]; h += linea(a, b, c, 1.5, 'stroke-dasharray="4 5"'); return quota([.35, .25, .7, .8].map(t => piu(a, C.sub(b, a), t)).concat(lungo(a, b, n, 12 * K, FS * 3)), f2(m.v), c, m.diag ? 0 : giro(e), FS, true, {kind: 'c', t: 'm', m: i}); };
+      const dove = quota_(lungo(a, b, z.n, 11 * K, largo(t, fs) + (z.par ? fs * .75 : 0)), t, c, giro(z.e), fs, !!z.par, hb); if (!dove && no) manca(medio(a, b), hb); });
+    const libera = (a, b, m, i, c) => { const e = C.norm(a, b), n = [-e[1], e[0]]; h += linea(a, b, c, 1.5, 'stroke-dasharray="4 5"'); return quota_([.35, .25, .7, .8].map(t => piu(a, C.sub(b, a), t)).concat(lungo(a, b, n, 12 * K, FS * 3)), f2(m.v), c, m.diag ? 0 : giro(e), FS, true, {kind: 'c', t: 'm', m: i}); };
+    (G.dims || []).filter(x => !x.dg).forEach(x => { const d = x.d, i = +d.id.slice(2), m = d.cu && (d.id[1] === 'd' ? S.st.mis : S.st.par)[i], L = m ? m.q : d, hb = d.cu ? {kind: 'c', ...(d.id[1] === 'd' ? {t: 'm', m: i} : hbPar(S, m))} : {kind: 'c', t: 'n', id: d.id}, bad = m ? m.att || m.nt : x.known && Math.abs(x.diff) > C.TOL, c = bad ? 'var(--bad)' : 'var(--ink)';
+      const p = x.d.H ? x.a[1] + L.o : x.a[0] + L.o, P = [x.a, x.b].map(giu), [a, b] = [x.a, x.b].map(z => giu(d.H ? [z[0], p] : [p, z[1]])), t = f2(num(d.v)), n = d.H ? [0, -1] : [-1, 0]; if (far ? C.dist(a, b) * s < largo(t, FS) : C.dist(a, b) * s < 3) return;
+      if (!far) { h += linea(a, b, c, 1.5, d.nota ? 'stroke-dasharray="4 4"' : ''); [a, b].forEach((z, j) => { h += linea(P[j], z, c, .8, 'stroke-dasharray="3 3" opacity=".6"') + linea(piu(piu(z, [1, 0], -4 / s), [0, 1], 4 / s), piu(piu(z, [1, 0], 4 / s), [0, 1], -4 / s), c, 1.4); }); }
+      quota_(lungo(a, b, n, 12 * K, largo(t, FS) + FS * .75).concat(lungo(a, b, n, -12 * K, largo(t, FS) + FS * .75)), t, c, giro(C.norm(a, b)), FS, !d.nota, hb); });
     if (!far) { const sp = sparse(S); S.st.mis.forEach((m, i) => { if (m.persa) return; const a = C.pt(S.M, S.u, m.A), b = C.pt(S.M, S.u, m.B); if (m.diag) return libera(a, b, m, i, m.att ? 'var(--bad)' : '#8e5bd0'); if (!sp.includes(m)) return;
         const r = S.rooms.find(r => r.nome === m.st) || S.rooms.find(r => r.P.some(p => C.dist(p, a) < .01)), e = Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1]) ? [1, 0] : [0, 1], n = [e[1], e[0]], d = r && C.dot(C.sub(r.c, a), n) < 0 ? -1 : 1, p = piu(a, n, d * 48 * K / s); libera(p, piu(p, e, C.dot(C.sub(b, a), e)), m, i, m.att ? 'var(--bad)' : 'var(--ink)'); });
       orfane(S).forEach(p => { const f = x => x.ap ? (C.apertura(S.M, S.u, S.st.ap.find(o => o.id === x.ap)) || {}).c : C.pt(S.M, S.u, x.A), a = f(p.a), b = f(p.b); if (!a || !b) return; h += linea(a, b, 'var(--bad)', 2, 'stroke-dasharray="4 4"'); const z = scr(medio(a, b)); T.push(`<text x="${n1(z[0])}" y="${n1(z[1] - 12)}" text-anchor="middle" font-size="${n1(FS)}" fill="var(--bad)" font-weight="700" paint-order="stroke" stroke="var(--cv)" stroke-width="3">${f2(p.v)}?</text>`); }); }
@@ -232,5 +274,5 @@ const Scrivi = (() => {
       if (x) { const r = S.M.R[x.r ?? x.tg.r], ss = x.sp ? r.segs : r.segs.slice(x.tg.i, x.tg.i + (x.tg.mid ? 1 : 2)); ss.forEach(k => { h += linea(S.muri[k].a, S.muri[k].b, '#ff3d8b', Math.max(9, S.muri[k].th * ui.view.s * .6), 'opacity=".75" class="prop"'); }); if (!x.sp) { const m = S.muri[ss[0]]; h += punto(x.tg.mid ? medio(m.a, m.b) : S.M.W[ss[0]].a === r.nodi[x.tg.i + 1] ? m.a : m.b, '#ff3d8b', 13); } } }
     if (dente && dente.frecce) { dente.frecce.forEach(f => { const p = scr(f.p); h += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="27" fill="#d81b60"/><g transform="translate(${n1(p[0])} ${n1(p[1])}) rotate(${f.g})"><path d="M-12 0H11M3 -8L12 0L3 8" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`; }); h += punto(dente.p, '#d81b60', 7); }
     return h; }
-  return {BLOCCHI, giri, nuovo, via, spessori, muro, traccia, togliMuri, togliStanza, posa, togliAp, chiave, info, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, get q() { return q; }, get dente() { return dente; }};
+  return {BLOCCHI, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, togliMuri, togliStanza, posa, togliAp, chiave, info, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, get q() { return q; }, get dente() { return dente; }};
 })();

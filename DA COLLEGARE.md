@@ -7,7 +7,6 @@ L'elenco vero è `BLOCCHI` in cima a `scrivi.js`: collegato un comando, si togli
 
 | Comando | Dove | Nota |
 |---|---|---|
-| Quota libera | barra, Quota | la Diagonale invece funziona. Il totale di un lato con aperture, che prima si metteva con «Quota», ora si scrive toccando il lato e va nello script a 0,80 dalla faccia |
 | Sistema inclinando un muro | pannelli | gruppo 6 |
 | Rendi la stanza fuori squadra | pannello della stanza | gruppo 6 |
 | Rendi obliquo o dritto un muro | pannello del muro | gruppo 6; i muri obliqui si disegnano già |
@@ -29,6 +28,13 @@ Le misure si scrivono toccando i numeri in pianta. Le facciate esterne si fanno 
 Agganci: messe le modifiche 3, 4 e 5 di `moduli/snap-app/patch.js`. In più, in `track()`, un tratto che parte dritto si sgancia subito
 dal livello di partenza: prima un dente di 0,30 tirato in fretta spariva.
 
+## Quota libera (collegata)
+
+Si aggancia a spigoli dei muri e delle aperture. Tra due spigoli è una misura del cuore (`mis` con `q: {H, o}`: direzione e posto della linea), con la domanda «non torna».
+Con un'apertura è una parziale (`par` con `q`). Se è già un lato, una larghezza o una parziale si apre quella casella.
+Resta solo nota (`pl.dims` con `nota: 1`, tratteggiata, senza lucchetto) e la casella lo dice: punto all'esterno delle stanze, bordo lontano dell'apertura,
+spigoli senza un muro dritto da seguire. La nota segue i muri e, se non torna col disegno, compare nei Controlli.
+
 ## Tastierino, nomi, note e segni a mano (collegati)
 
 - `tastierino.js`: finestra delle misure, aperta solo da `openInline(hb)`; conferma con `Scrivi.scrivi(hb, testo)`, valore uguale → `Scrivi.ripensa(hb)`.
@@ -44,4 +50,4 @@ dal livello di partenza: prima un dente di 0,30 tirato in fretta spariva.
 
 ## Prove
 
-`node prova-scrivi.js base`, poi `a`, `b`, `c`, `d`, `e`, `f`, `g` (penna e dito veri; `g` tutta col dito), `node prova-ergonomia.js tasti`, `forma`, `tipi`, `nomi`, `mano`, `palmo`, `peso`, `node prova-ponte.js`, `node prova-archivio.js <copia dell'app di oggi>`.
+`node prova-scrivi.js base`, poi `a`, `b`, `c`, `d`, `e`, `f`, `g` (penna e dito veri; `g` tutta col dito), `node prova-ergonomia.js tasti`, `forma`, `tipi`, `nomi`, `mano`, `palmo`, `peso`, `node prova-comandi.js barra`, `quota` …, `node prova-ponte.js`, `node prova-archivio.js <copia dell'app di oggi>`.
