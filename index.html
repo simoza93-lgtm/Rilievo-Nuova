@@ -5754,7 +5754,8 @@ render();
 </script>
 <script>
 // app installabile: funziona offline quando è pubblicata su un sito https (non quando si apre il file dal tablet)
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// versione nuova appena arrivata: questa pagina ha ancora pezzi vecchi. Nel menu si ricarica da sola, a metà lavoro no (una riga sola: costruisci.js la toglie)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { const s = navigator.serviceWorker, prima = s.controller; s.register('sw.js').catch(() => {}); s.addEventListener('controllerchange', () => { if (!prima) return; if (tab === 'home') location.reload(); else toast('È arrivata una versione nuova: chiudi e riapri l’app.'); }); }
 </script>
 </body>
 </html>
