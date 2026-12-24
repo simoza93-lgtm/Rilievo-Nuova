@@ -157,7 +157,7 @@ const Scrivi = (() => {
   // perché mancano i m² di una stanza ('' = tutto il piano: i Controlli, che a schermo intero sono chiusi). null chiude
   function spiega(n) { spiego = n; pannello(); }
   function testoSpiega() { const r = spiego && S_().rooms.find(r => r.nome === spiego), x = r && voci().find(v => v.hb.r === r.nome && 'lg'.includes(v.hb.t));
-    return r ? `<h2>${esc(r.nome)}: m² non ancora sicuri</h2><p>Motivo: ${motivo(r)}.</p>${avvisi(r.nome)}${x ? `<button class="pri" data-cu="hb:${encodeURIComponent(JSON.stringify(x.hb))}">${x.hb.t === 'g' ? 'Misura la diagonale' : 'Misura il lato'}</button>` : ''}` : '<h2>Controlli</h2>' + avvisi(); }
+    return r ? `<h2>${esc(r.nome)}: m² non ancora sicuri</h2><p>Motivo: ${motivo(r)}.</p>${avvisi(r.nome)}${x ? `<button class="pri" data-cu="hb:${encodeURIComponent(JSON.stringify(x.hb))}">${x.hb.t === 'g' ? 'Misura la diagonale' : 'Misura il lato'}</button>` : ''}<button data-cu="stanza:">Nome e dati della stanza</button>` : '<h2>Controlli</h2>' + avvisi(); }
   function pannello() { let d = $('#qpan'); if (spiego && !aperte().some(r => r.nome === spiego)) spiego = null; const su = q || dente || ui.dente || spiego !== null; if (!su) { if (d) d.remove(); return; } if (!d) { d = document.createElement('div'); d.id = 'qpan'; document.body.appendChild(d); }
     const b = (k, t, c = '') => `<button data-cu="q:${k}" class="${c}">${t}</button>`, giu = b('torna', q ? 'Torna alla domanda' : 'Lascia stare');
     if (dente && dente.frecce) d.innerHTML = '<h2>Quale parte si sposta?</h2><p>Tocca la freccia dalla parte del muro che si sposta, nel verso giusto. Poi scrivi quanto è profondo.</p>' + giu;
@@ -254,6 +254,7 @@ const Scrivi = (() => {
   function azione(t) { const [k, x, ...y] = t.split(':'), st = st_();
     if (k === 'q') return rispondi(x);
     if (k === 'chiudi') return spiega(null);
+    if (k === 'stanza') { const r = piano().rooms.find(r => r.cn === spiego); spiega(null); if (r) ui.sel = {k: 'r', id: r.id}; if (!ui.pamb) setPamb(true); draw(); return renderSide(); }
     if (k === 'hb' || k === 'risega' || k === 'decidi') spiega(null);
     if (k === 'risega') return openInline({kind: 'c', t: 'l', r: y.slice(1).join(':'), f: +x, i: +y[0], ris: 1});
     if (k === 'hb') return openInline(JSON.parse(decodeURIComponent(x)));

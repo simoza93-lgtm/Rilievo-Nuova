@@ -118,7 +118,7 @@ const Ponte = (() => {
     st.par.forEach(p => { if (!p.persa && !p.q && !fatte.has(p)) persi.push('parziale ' + fN(p.v)); }); return ch; }
 
   /* ---- a disegno finito: m² del cuore, nomi, e segnaposto rimessi per la prossima modifica ---- */
-  function dopo(pl) { const st = pl.cuore, {M} = S, T = G.T, prec = new Map(st.ap.filter(o => o.seg).map(o => [o.seg, o])), casa = {}; st.ap = veri(st); let id = Math.max(0, ...st.ap.map(o => o.id || 0));
+  function dopo(pl) { const st = pl.cuore, {M} = S, T = G.T, prec = new Map(st.ap.filter(o => o.seg).map(o => [o.seg, o])), casa = []; st.ap = veri(st); let id = Math.max(0, ...st.ap.map(o => o.id || 0));
     S.rooms.forEach(r => { const i = G.compAt(...A(pl, r.c)), c = G.comps[i], z = (pl.rooms || []).find(z => z._c === i); if (!c || !z) { persi.push('stanza ' + r.nome); return; } c.area = r.area; c.det = r.ok; z.nome = z.cn = r.nome; });
     Object.keys(pl.fm).forEach(k => { if (!G.runs.some(r => r.key === k)) persi.push('misura ' + pl.fm[k]); });
     // f = punto lungo il muro dell'app (0 = nodo a), mai sugli estremi: lì il segnaposto potrebbe finire sul muro accanto
@@ -130,14 +130,14 @@ const Ponte = (() => {
         [1, -1].forEach(sd => { const f = faccia(T, w, sd); if (st !== undefined) { const m = [I.a.x + u[0] * I.len / 2, I.a.y + u[1] * I.len / 2], q = f.d + sd * .03 - m[0] * n[0] - m[1] * n[1]; if (G.compAt(m[0] + n[0] * q, m[1] + n[1] * q) !== st) return; }
           [0, 1].forEach(e => { const p = e ? [b[2], b[3]] : [b[0], b[1]], d = p[0] * f.n[0] + p[1] * f.n[1] - f.d; cand.push({k, s: sd, e, gap, dd: Math.abs(d), pt: Math.abs(d) + 2 * gap - 1e-3 * sov, f: (lo + hi) / 2 / I.len, fc: f, ax: I.obl ? null : I.H ? 'y' : 'x'}); }); }); });
       return cand.sort((a, b) => a.pt - b.pt); };
-    // chi non è stato spostato a mano resta riferito ai muri di prima, se non ne è nato uno più vicino; chi ha perso il suo muro (cancellato) va con gli altri che l'hanno perso
-    const assi = (cand, s, fermo) => { const pr = fermo ? ['1', '2'].map(e => prec.get(s + ':' + e)).filter(c => c && c.k >= 0) : []; return ['x', 'y'].map(ax => { const c = cand.find(c => c.ax === ax), stesso = q => cand.find(c => c.ax === ax && c.k === q.k && c.s === q.s); if (!c || !pr.length || nuovi.has(c.k)) return c;
-      const p = pr.find(p => p.ax === ax); return p ? stesso(p) || c : stesso(casa[ax] = casa[ax] || c) || c; }).filter(Boolean); };
+    // chi non è stato spostato a mano resta riferito ai muri di prima, se non ne è nato uno più vicino; chi ha perso il suo muro (cancellato) va con gli altri che l'hanno perso ed erano lì accanto (1 m)
+    const assi = (cand, s, fermo, b) => { const pr = fermo ? ['1', '2'].map(e => prec.get(s + ':' + e)).filter(c => c && c.k >= 0) : []; return ['x', 'y'].map(ax => { const c = cand.find(c => c.ax === ax), stesso = q => cand.find(c => c.ax === ax && c.k === q.k && c.s === q.s); if (!c || !pr.length || nuovi.has(c.k)) return c;
+      const p = pr.find(p => p.ax === ax); if (p) return stesso(p) || c; const i = ax === 'x' ? 0 : 1, v = casa.find(z => z.ax === ax && Math.max(z.b[i] - b[i + 2], b[i] - z.b[i + 2]) < 1), q = v && stesso(v.c); if (q) return q; casa.push({ax, b, c}); return c; }).filter(Boolean); };
     lista(pl).forEach(([s, o]) => { const v = [num(o.x), num(o.y)], cand = facce(ingombro(s, o)); let due = null;
       if (s[0] === 'q') { const c = cand.filter(c => c.dd < 0.01 && c.gap < 0.6).sort((a, b) => a.gap - b.gap), y = c[0] && c.find(x => C.inc(c[0].fc, x.fc)); if (y) due = [c[0], y]; }
-      const sp = !!due; (due || assi(cand, s, mossi.has(s))).forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, Object.assign({v, s: c.s, e: c.e}, sp ? {sp: 1} : {ax: c.ax, d: r4(v[c.ax === 'x' ? 0 : 1] - c.fc.d)}))); });
+      const sp = !!due; (due || assi(cand, s, mossi.has(s), ingombro(s, o))).forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, Object.assign({v, s: c.s, e: c.e}, sp ? {sp: 1} : {ax: c.ax, d: r4(v[c.ax === 'x' ? 0 : 1] - c.fc.d)}))); });
     // note e stanze: basta ricordare dove stanno ora le due pareti di riferimento (o il loro spigolo, se la stanza è obliqua: mai due pareti quasi parallele, si incrociano lontanissimo)
-    const ricorda = (s, b, st) => { const cand = facce(b, st), due = assi(cand, s, fermi.has(s)), o = [r4(b[0]), r4(b[1])]; if (due.length === 2 || !cand[0]) { due.forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, {o, ax: c.ax, s: c.s, v: [r4(c.fc.d), r4(c.fc.d)]})); return; }
+    const ricorda = (s, b, st) => { const cand = facce(b, st), due = assi(cand, s, fermi.has(s), b), o = [r4(b[0]), r4(b[1])]; if (due.length === 2 || !cand[0]) { due.forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, {o, ax: c.ax, s: c.s, v: [r4(c.fc.d), r4(c.fc.d)]})); return; }
       const n = cand[0].fc.n, y = cand.find(x => Math.abs(n[0] * x.fc.n[1] - n[1] * x.fc.n[0]) > .35), q = y && C.inc(cand[0].fc, y.fc); if (q) [cand[0], y].forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, {sp: 1, s: c.s, v: q.map(r4)})); };
     const inch = new Map(gruppi(pl).filter(g => g.ink).map(g => [g.s[0], largo(g.ink)])), stz = (x, y) => { const i = G.compAt(x, y); return i < 0 ? undefined : i; };
     (pl.notes || []).forEach(n => { const x = num(n.x), y = num(n.y); ricorda('n:' + n.id, [x, y, x, y], stz(x, y)); });
