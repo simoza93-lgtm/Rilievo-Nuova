@@ -69,7 +69,7 @@ const Scrivi = (() => {
   // vale il suo posto e si aggiunge solo il pezzo che manca. Torna quanti muri sono nuovi
   // shortcut: un muro obliquo che c'è solo in parte si aggiunge intero, da dividere se capita davvero
   function riportaScala(da, i, vano, scala) { const cur = R.cur, vista = {...ui.view}, pl = R.piani[i]; let nuovi = [];
-    try { R.cur = i; recompute(); const st = pl.cuore, S = C.calcola(st), F = C.calcola(JSON.parse(JSON.stringify(da.cuore))); C.riporta(S, S.u); C.riporta(F, F.u);
+    try { R.cur = i; const v = orgOf(pl); recompute(); { const n = orgOf(pl); scala.x = r4(num(scala.x) + v[0] - n[0]); scala.y = r4(num(scala.y) + v[1] - n[1]); } const st = pl.cuore, S = C.calcola(st), F = C.calcola(JSON.parse(JSON.stringify(da.cuore))); C.riporta(S, S.u); C.riporta(F, F.u);
       const W = st.walls.map((w, k) => ({...w, H: S.M.W[k].H})), th = w => w.sp || st.th[w.t] || .05, id0 = Math.max(0, ...W.map(w => w.id || 0)), o1 = orgOf(da), o0 = orgOf(pl), c1 = da.cuo || [0, 0], c0 = pl.cuo || [0, 0];
       const qui = p => [p[0] - c1[0] + o1[0] - o0[0] + c0[0], p[1] + c1[1] - o1[1] + o0[1] - c0[1]];
       // h = coordinata che dice dove sta la linea di un muro dritto (1 = y), i = l'altra, lungo il muro

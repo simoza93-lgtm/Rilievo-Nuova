@@ -1067,7 +1067,7 @@ function varcoWall(pl, st) {
 function syncVarchi(pl) {
   let ch = false; ui.varcoWarn = [];
   const ids = new Set((pl.stairs || []).map(st => st.id)), find = id => { for (const w of pl.walls) { const ap = (w.ap || []).find(x => x.sc === id); if (ap) return {w, ap}; } return null; };
-  const drop = (f, keepMeasured) => { if (keepMeasured && (f.ap.pos || !f.ap.lp)) delete f.ap.sc; else f.w.ap = f.w.ap.filter(x => x !== f.ap); ch = true; };
+  const drop = (f, keepMeasured) => { if (keepMeasured && (f.ap.pos || !f.ap.lp || pl.cuore && !f.ap.dp)) delete f.ap.sc; else f.w.ap = f.w.ap.filter(x => x !== f.ap); ch = true; };
   // varchi rimasti senza scala: si tolgono, o diventano varchi normali se li hai già misurati
   pl.walls.forEach(w => (w.ap || []).slice().forEach(ap => { if (ap.sc && !ids.has(ap.sc)) drop({w, ap}, true); }));
   (pl.stairs || []).forEach(st => {
@@ -2036,7 +2036,8 @@ function applyAnchor(pl, st) {
 // muri del vano: se la scala sta in uno spazio chiuso poco più grande di lei, tutti i suoi muri; altrimenti solo quelli che la toccano
 function vanoWalls(pl, st) {
   const P = stairPrims(st), b = P.bbox, c = G.compAt(P.center[0], P.center[1]);
-  if (c >= 0 && G.comps[c].area <= (b[2] - b[0]) * (b[3] - b[1]) * 2.5) { const ws = new Set(); G.runs.forEach(r => { if (r.comp === c) r.walls.forEach(w => ws.add(w)); }); if (pl.cuore) pl.walls.forEach(w => { const F = G.oblFace.get(w.id); if (F && F.sides.includes(c)) ws.add(w); }); return [...ws]; }
+  if (c >= 0 && G.comps[c].area <= (b[2] - b[0]) * (b[3] - b[1]) * 2.5) { const r = pl.cuore && Ponte.S.rooms.filter(r => Cuore.dentro(P.center, r.P.map(p => Ponte.A(pl, p)))).sort((a, b) => a.area - b.area)[0]; if (r) return [...new Set(r.rm.sides.flatMap(s => s.segs))].map(k => pl.walls[k]);   // anche obliqui e riseghe
+    const ws = new Set(); G.runs.forEach(r => { if (r.comp === c) r.walls.forEach(w => ws.add(w)); }); return [...ws]; }
   const out = [];
   pl.walls.forEach(w => { const I = G.T.info.get(w.id); if (!I) return; const h = I.t / 2, o = I.o || 0;
     if (I.H) { const y = I.a.y + o, ov = Math.min(I.b.x + I.db, b[2]) - Math.max(I.a.x - I.da, b[0]); if (ov >= 0.10 && Math.min(Math.abs(y + h - b[1]), Math.abs(y - h - b[3])) <= 0.10) out.push(w); }
@@ -5175,7 +5176,7 @@ document.addEventListener('click', e => {
         // il tratto che arriva qui è quello che parte dal piano sotto; il nuovo tratto che parte riprende quelle misure (piano tipo)
         prev = step(ti, top ? 'scende' : 'inter', top ? fl(prev) : Object.assign(fl(prev), {nA:prev.n, aA:prev.a, n1A:prev.n1, naA:prev.na || ''}));
       }
-      if (pl.cuore) recompute(); save();
+      if (!made) ui.undo.pop(); if (pl.cuore) recompute(); save();
       toast(made ? (scs.tipo === 'lift' ? 'Ascensore riportato' : 'Scala riportata') + (made > 1 ? ' su ' + made + ' piani' : ' in «' + R.piani[last].nome + '»') + (nw ? ', con i muri del vano senza misure' : '') + '. Cancella i muri che in un piano non ci sono.' : scs.tipo === 'lift' ? 'L\'ascensore c\'è già.' : 'La scala c\'è già.');
       return; }
   }
