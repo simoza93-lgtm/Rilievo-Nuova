@@ -2046,7 +2046,7 @@ function vanoWalls(pl, st) {
 // copia i muri in un altro piano, nella stessa posizione, con tipo e spessore ma senza misure
 function copyWalls(src, dst, walls) {
   let n = 0; const o1 = orgOf(src), o0 = orgOf(dst), dx = o1[0] - o0[0], dy = o1[1] - o0[1];   // stessa posizione nell'edificio
-  if (src.cuore && dst.cuore) return Scrivi.copia(src, dst, walls, dx, dy);
+  if (src.cuore && dst.cuore) { const com = JSON.stringify([dst.cuore, dst.cuo]); try { return Scrivi.copia(src, dst, walls, dx, dy); } catch (e) { [dst.cuore, dst.cuo] = JSON.parse(com); throw e; } }
   walls.forEach(w => { const a = nd(src, w.a), b = nd(src, w.b); if (!a || !b) return;
     const before = new Set(dst.walls.map(x => x.id));
     addSegment(dst, {x:r4(a.x + dx), y:r4(a.y + dy)}, {x:r4(b.x + dx), y:r4(b.y + dy)}, w.tipo);
@@ -5631,7 +5631,7 @@ function dxfCrea(walls, nome, aps, scale, add, own, qui) {   // qui = rilievo ap
   try { walls.slice().sort((a, b) => (a.g === 'P' ? 0 : 1) - (b.g === 'P' ? 0 : 1)).forEach(w => {
       const std = w.g === 'P' ? P_() : T_(), tipo = Math.abs(w.th - std) <= 0.02 ? w.g : 'X', sp = f2(w.th), before = new Set(pl.walls);
       addSegment(pl, {x:w.p[0] - x0, y:w.p[1] - y0}, {x:w.q[0] - x0, y:w.q[1] - y0, obl:w.obl}, tipo);
-      if (tipo === 'X') pl.walls.forEach(x => { if (!before.has(x)) x.sp = sp; }); });
+      if (tipo === 'X') pl.walls.forEach(x => { if (!before.has(x) && x.tipo === 'X' && !x.sp) x.sp = sp; }); });   // un perimetrale tagliato da questo muro tiene il suo spessore
     // aperture: stessa posizione e stessa regola di quando si posano a mano (distanza e larghezza solo proposte: le misure le scrivi tu)
     const Tp = topo(pl), under = (wx, wy) => { let b = null, bd = Infinity;
       pl.walls.forEach(w => { const I = Tp.info.get(w.id); if (!I || !(I.t > 0)) return; const s = I.H ? wx - I.a.x : wy - I.a.y, perp = I.H ? Math.abs(wy - I.a.y - I.o) : Math.abs(wx - I.a.x - I.o);
@@ -5647,7 +5647,7 @@ function dxfCrea(walls, nome, aps, scale, add, own, qui) {   // qui = rilievo ap
       let best = 1e9; [0, 90].forEach(r => { st.rot = r; const b = stairPrims(st).bbox, e = Math.abs(b[2] - b[0] - tw) + Math.abs(b[3] - b[1] - th); if (e < best) { best = e; st.rotB = r; } }); st.rot = st.rotB; delete st.rotB;
       const b = stairPrims(st).bbox; st.x = r4(num(st.x) + bq[0] - x0 - b[0]); st.y = r4(num(st.y) + bq[1] - y0 - b[1]); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); });
     ripulisci(pl); Scrivi.daMuri(pl); }
-  catch (err) { Object.assign(n, JSON.parse(tutto)); alert('Con i muri di questo disegno non riesco a fare la pianta: ' + err.message + '. Il rilievo è rimasto com\'era.'); return null; }
+  catch (err) { Object.keys(n).forEach(k => delete n[k]); Object.assign(n, JSON.parse(tutto)); alert('Con i muri di questo disegno non riesco a fare la pianta: ' + err.message + '. Il rilievo è rimasto com\'era.'); return null; }
   finally { R = old; }
   if (n === R) { ui.undo = [prima]; ui.redo = []; }   // «Annulla» torna al foglio vuoto
   return n;
