@@ -1361,9 +1361,10 @@ function geoPoly1(pl, T, rects, ops, warns, prec) {
   // i vani obliqui sporgono di 5 mm oltre le facce: se coincidono per un soffio il taglio lascia sul muro un filo nero a metà
   const oBig = (o, q) => q.map(p => { const ac = (p[0] - o.I.a.x) * o.I.n[0] + (p[1] - o.I.a.y) * o.I.n[1], e = Math.abs(ac) > o.I.t / 2 - 1e-6 ? 0.005 * Math.sign(ac) : 0; return [p[0] + o.I.n[0] * e, p[1] + o.I.n[1] * e]; });
   const holes = ops.flatMap(o => o.q ? [ring(oBig(o, o.q)), ...(o.q2 ? [ring(oBig(o, o.q2))] : [])] : o.c2 ? [R(o.c), R(o.c2)] : [R(o.c)]), HO = U0(holes);
-  const wedges = []; ops.forEach(o => { if (!o.inc || !o.inc.strom) return; const {I} = o, {lw, p, w0, w1} = o.inc, h = I.t / 2;
+  const wedges = [];   // il cuneo entra di 2 mm nel muro, altrimenti tra i due resta un taglio sottile
+  ops.forEach(o => { if (!o.inc || !o.inc.strom) return; const {I} = o, {lw, p, w0, w1} = o.inc, h = I.t / 2;
     const P = (al, ac) => apPt(I, al, ac), fw = lw * h, fd = lw * (p - h);
-    [[w0, o.s0], [w1, o.s1]].forEach(([wa, la]) => { if (Math.abs(la - wa) >= 0.005) wedges.push({lay:layerOf(o.w), r:ring([P(wa, fw), P(wa, fd), P(la, fd)])}); }); });
+    [[w0, o.s0], [w1, o.s1]].forEach(([wa, la]) => { if (Math.abs(la - wa) >= 0.005) wedges.push({lay:layerOf(o.w), r:ring([P(wa, fw), P(wa + Math.sign(wa - la) * .002, fw), P(wa + Math.sign(wa - la) * .002, fd - lw * .002), P(la, fd - lw * .002), P(la, fd)])}); }); });
   const diff = (a, b) => a.length && b.length ? PC.difference(a, b) : a;
   const Puni = U0(grp.get('P') || []), mats = [], walls = [], fpolys = [];
   let Pm = diff(Puni, HO); const wP = wedges.filter(x => x.lay === 'P').map(x => x.r); if (wP.length) Pm = PC.union(Pm, ...wP);
@@ -2944,7 +2945,7 @@ function measItems() { const out = [], seenAp = new Set();
         out.push({r:L.r, comp:L.r.comp, wid:L.r.walls[0].id, pil:p.id, H:ax === 'x', sg:1, face:(b[1 - i] + b[3 - i]) / 2, a:sg > 0 ? L.face : b[i + 2], b:sg > 0 ? b[i] : L.face,
           hb:!m || mia ? {kind:'pil', id:p.id, ax, s:sg} : null,   // già scritta dall'altra parte: si vede ma non si tocca, per non sostituirla
           st:mia ? 'm' : ric || contro ? 'd' : 'x', val:mia ? num(m.v) : ric || contro ? L.gap : NaN, bad:false}); }); }); });
-  if (piano().cuore) out.splice(0, out.length, ...out.filter(it => it.pil || (it.hb && it.hb.kind === 'sp')), ...Scrivi.voci());
+  if (piano().cuore) out.splice(0, out.length, ...out.filter(it => it.pil || (it.hb && ['sp', 'w2', 'ris'].includes(it.hb.kind))), ...Scrivi.voci());
   out.forEach(it => { it.k = it.hb ? hbKey(it.hb) : ''; });
   return out; }
 // stanze «aperte»: si vedono anche le misure ricavate e le caselle di quelle da prendere
@@ -4468,8 +4469,8 @@ function apFields(x) { return `        <div><label class="l">Tipo</label><select
         ${x.tipo === 'finestra' ? inp('ap.' + x.id + '.dav', x.dav, 'Davanzale (m)') : ''}
         ${incTipo(x.tipo) && x.inc ? `<div><label class="l">Forma</label><select data-w="ap.${x.id}.inc" data-re>${opt({'':'Normale (non incassata)', scal:'A scalino', strom:'Strombata'}, x.inc || '')}</select></div>` : ''}
         ${incTipo(x.tipo) && x.inc ? (() => { const f = dimAp(piano(), x.id), I = f && G.T && G.T.info.get(f.w.id), rs = (num(x.l2) - num(x.l)) / 2;
-          return inp('ap.' + x.id + '.l2', x.l2p ? '' : x.l2, 'Larghezza parte larga (m)').replace('<input ', `<input placeholder="${x.l2p ? 'prop. ' + f2(num(x.l2)) : ''}" `)
-            + inp('ap.' + x.id + '.ris', x.ris, 'Risega ' + (I && !I.H ? 'in basso' : 'a sinistra') + ' (m)').replace('<input ', `<input placeholder="${isFinite(rs) ? 'centrata ' + f2(rs) : ''}" `)
+          return (piano().cuore ? '' : inp('ap.' + x.id + '.l2', x.l2p ? '' : x.l2, 'Larghezza parte larga (m)').replace('<input ', `<input placeholder="${x.l2p ? 'prop. ' + f2(num(x.l2)) : ''}" `)
+            + inp('ap.' + x.id + '.ris', x.ris, 'Risega ' + (I && !I.H ? 'in basso' : 'a sinistra') + ' (m)').replace('<input ', `<input placeholder="${isFinite(rs) ? 'centrata ' + f2(rs) : ''}" `))
             + `<div style="grid-column:1/-1;display:flex;gap:6px;align-items:center"><button class="sm" data-flipap="${x.id}:lw">⇅ Parte larga dall'altro lato</button><span class="mut" style="font-size:12px">Luce = parte stretta (l'infisso), profonda ${f2(incP())} m: si cambia nelle Impostazioni.</span></div>`; })() : ''}
         ${x.tipo === 'porta' ? `<div><label class="l">Apertura</label><select data-w="ap.${x.id}.pt" data-re>${opt(PORTE_T, x.pt || '')}</select></div>
         <div style="grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap">${x.pt === '2a' ? '' : `<button class="sm" data-flipap="${x.id}:cx">⇄ ${x.pt === 'sce' || x.pt === 'sco' ? 'Scorre dall\'altra parte' : x.pt === 'am' ? 'Anta grande dall\'altra parte' : 'Cerniera dall\'altra parte'}</button>`}${x.pt === 'sco' ? '' : `<button class="sm" data-flipap="${x.id}:vx">⇅ ${x.pt === 'sce' ? 'Anta sull\'altra faccia' : 'Apre dall\'altro lato'}</button>`}</div>` : ''}
