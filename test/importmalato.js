@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   for (const [nome, f] of Object.entries(casi)) {
     const p = await b.newPage({viewport:{width:1280, height:854}}), errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => { console.log('   finestrella:', d.message().slice(0, 100)); d.accept(); });
     await p.goto(process.argv[2] || APP); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(300);
-    const d = await p.evaluate(() => { const r = demo(); r.demo = false; r.id = 'imp1'; r.nome = 'Da importare'; return r; }); f(d);
+    const d = await p.evaluate(() => { const r = demo(); r.piani.forEach(p => Scrivi.daMuri(p)); r.demo = false; r.id = 'imp1'; r.nome = 'Da importare'; return r; }); f(d);
     const file = path.join(OUT, 'importmalato.json'); fs.writeFileSync(file, JSON.stringify(d));
     await p.setInputFiles('#fImp', file); await p.waitForTimeout(800);
     const e1 = errs.length;

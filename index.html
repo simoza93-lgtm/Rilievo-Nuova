@@ -2048,6 +2048,7 @@ function vanoWalls(pl, st) {
 // copia i muri in un altro piano, nella stessa posizione, con tipo e spessore ma senza misure
 function copyWalls(src, dst, walls) {
   let n = 0; const o1 = orgOf(src), o0 = orgOf(dst), dx = o1[0] - o0[0], dy = o1[1] - o0[1];   // stessa posizione nell'edificio
+  if (src.cuore && dst.cuore) { const com = JSON.stringify([dst.cuore, dst.cuo]); try { return Scrivi.copia(src, dst, walls, dx, dy); } catch (e) { [dst.cuore, dst.cuo] = JSON.parse(com); throw e; } }
   walls.forEach(w => { const a = nd(src, w.a), b = nd(src, w.b); if (!a || !b) return;
     const before = new Set(dst.walls.map(x => x.id));
     addSegment(dst, {x:r4(a.x + dx), y:r4(a.y + dy)}, {x:r4(b.x + dx), y:r4(b.y + dy)}, w.tipo);
@@ -2680,9 +2681,10 @@ let tToast;
 function toast(t) { const el = $('#toast'); if (!el || ui.zitto) return; el.textContent = t; el.style.opacity = 1; clearTimeout(tToast); tToast = setTimeout(() => el.style.opacity = 0, 3500); }
 
 /* ================= ciclo di aggiornamento ================= */
+const ripulisci = pl => { undoDm(pl); fixCapGlue(pl); fixJuncGlue(pl); joinEnds(pl); cleanTiny(pl); trimStubs(pl); attachEnds(pl); fixJuncGlue(pl); mergeNearNodes(pl); trimStubs(pl); mergeCollinear(pl); migrate(pl); };
 function recompute() {
   const pl = piano(); if (pl.cuore) Ponte.sync(pl); else {
-  undoDm(pl); fixCapGlue(pl); fixJuncGlue(pl); joinEnds(pl); cleanTiny(pl); trimStubs(pl); attachEnds(pl); fixJuncGlue(pl); mergeNearNodes(pl); trimStubs(pl); mergeCollinear(pl); migrate(pl);
+  ripulisci(pl);
   // quali facce sono esterne si sa solo dopo il disegno: si ricalcola finché l'elenco non cambia più
   let ext = new Set(((G && G.runs) || []).filter(r => r.ext).map(r => r.key));
   const resnap = () => (pl.dims || []).forEach(d => { if (!d.dg) return; [d.a, d.b].forEach(e => { const n = e.n && pl.nodes.find(k => k.id === e.n); if (!n) return; const x = n.x + (e.dx || 0), y = n.y + (e.dy || 0);
@@ -5288,7 +5290,7 @@ $('#dPiani').addEventListener('click', e => { const dlg = $('#dPiani'), t = e.ta
   const d = t.dataset;
   if ('pchiudi' in d) dlg.close();
   else if ('padd' in d) apriPiani(true);
-  else if ('pdxf' in d) { dlg.close(); ui.dxfDa = 'piano'; $('#fDxf').click(); }
+  else if ('pdxf' in d) { dlg.close(); if (vecchio(R)) return toast('Questo rilievo è col calcolo vecchio: il DXF entra solo in un rilievo nuovo. Dal menu premi «Nuovo rilievo».'); ui.dxfDa = 'piano'; $('#fDxf').click(); }
   else if (d.pvai) { dlg.close(); if (tab === 'prj') apriDisegno(+d.pvai); else if (+d.pvai !== R.cur) cambiaPiano(+d.pvai); }
   else if (d.pmenu) apriPiani(false, ui.pmenu === +d.pmenu ? undefined : +d.pmenu);
   else if (d.pmuovi) { const [i, s] = d.pmuovi.split(':').map(Number); spostaPiano(i, s); apriPiani(false, i + s); }
@@ -5384,6 +5386,9 @@ $('#fImp').onchange = async e => {
   try { const zip = /\.zip$/i.test(f.name) || /zip/.test(f.type); if (zip) velo('Apro il pacchetto…');
     const p = zip ? await apriPacchetto(f) : null, d = p ? p.d : JSON.parse(await f.text()); velo(null);
     if (!Array.isArray(d.piani) || !d.piani.length || !d.piani.every(x => x && Array.isArray(x.walls) && Array.isArray(x.nodes))) throw new Error('non è un rilievo di questa app (o un piano è incompleto)');
+    // decisione dell'utente: i rilievi dell'app di oggi restano lì
+    if (d.piani.some(x => x.walls.length && !x.cuore)) throw new Error('questo rilievo è fatto con l\'app «Rilievo» di oggi, col calcolo vecchio. Aprilo lì: la versione nuova apre solo i rilievi creati qui.');
+    d.piani.forEach(x => { x.cuore = x.cuore || Scrivi.nuovo(); try { Cuore.calcola(JSON.parse(JSON.stringify(x.cuore))); } catch (err) { throw new Error('i muri di un piano sono rovinati'); } });
     const n = Object.assign(blank(), d); n.opt = Object.assign(blank().opt, d.opt || {}); n.cur = 0; n.demo = false;
     if (!n.id || arcIndex().some(x => x.id === n.id)) { if (n.id && !confirm('«' + (d.nome || f.name) + '» è già nel menu. Aggiungerlo come copia?\n(Annulla per non importarlo)')) return; n.id = uid(); }
     if (p) { velo('Copio foto e sfondi…'); try { await salvaAllegati(p, n); } catch (err) { await fDelRil(n.id); throw err; } velo(null); }
@@ -5623,16 +5628,17 @@ function dxfScalaU(pl, c, x0, y0) {
 // crea il rilievo nuovo: un solo piano, muri al loro posto, nessuna misura scritta
 function dxfCrea(walls, nome, aps, scale, add, own, qui) {   // qui = rilievo appena aperto con «Nuovo» (vuoto): il disegno va lì dentro
   // add = true: il disegno diventa un piano nuovo del rilievo aperto (stessa origine del primo DXF, così i piani restano sovrapposti)
-  const n = add ? R : qui || blank(), old = R; scale = scale || [];
-  let pl; if (add) { pl = {id:uid(), nome, ver:0, nodes:[], walls:[], rooms:[]}; n.piani.push(pl); n.cur = n.piani.length - 1; } else { pl = n.piani[0]; if (!qui) n.id = uid(); n.nome = (qui && n.nome) || nome; n.unexp = true; n.mod = new Date().toISOString(); n.demo = false; }
+  const n = add ? R : qui || blank(), old = R, tutto = JSON.stringify(n); scale = scale || [];
+  let pl, prima; if (add) { pl = {id:uid(), nome, ver:0, nodes:[], walls:[], rooms:[]}; n.piani.push(pl); n.cur = n.piani.length - 1; } else { pl = n.piani[0]; if (!qui) n.id = uid(); n.nome = (qui && n.nome) || nome; n.unexp = true; n.mod = new Date().toISOString(); n.demo = false; }
   let x0 = Math.min(...walls.map(w => Math.min(w.p[0], w.q[0])), ...scale.map(c => c.bb[0])), y0 = Math.min(...walls.map(w => Math.min(w.p[1], w.q[1])), ...scale.map(c => c.bb[1]));
   // own = si è scelto un gruppo di muri da un file con più piante: l'origine è l'angolo di quel gruppo, così piante affiancate nel disegno restano sovrapposte come piani
-  if (add && n.dxo && !own) [x0, y0] = n.dxo; else if (!n.dxo) n.dxo = [x0, y0];
+  if (add && n.dxo && !own) [x0, y0] = n.dxo; else if (!add || !n.dxo) n.dxo = [x0, y0];
   R = n;   // P_(), T_() e thick() leggono R
+  pl.cuore = Scrivi.nuovo(); prima = JSON.stringify(pl);
   try { walls.slice().sort((a, b) => (a.g === 'P' ? 0 : 1) - (b.g === 'P' ? 0 : 1)).forEach(w => {
       const std = w.g === 'P' ? P_() : T_(), tipo = Math.abs(w.th - std) <= 0.02 ? w.g : 'X', sp = f2(w.th), before = new Set(pl.walls);
       addSegment(pl, {x:w.p[0] - x0, y:w.p[1] - y0}, {x:w.q[0] - x0, y:w.q[1] - y0, obl:w.obl}, tipo);
-      if (tipo === 'X') pl.walls.forEach(x => { if (!before.has(x)) x.sp = sp; }); });
+      if (tipo === 'X') pl.walls.forEach(x => { if (!before.has(x) && x.tipo === 'X' && !x.sp) x.sp = sp; }); });   // un perimetrale tagliato da questo muro tiene il suo spessore
     // aperture: stessa posizione e stessa regola di quando si posano a mano (distanza e larghezza solo proposte: le misure le scrivi tu)
     const Tp = topo(pl), under = (wx, wy) => { let b = null, bd = Infinity;
       pl.walls.forEach(w => { const I = Tp.info.get(w.id); if (!I || !(I.t > 0)) return; const s = I.H ? wx - I.a.x : wy - I.a.y, perp = I.H ? Math.abs(wy - I.a.y - I.o) : Math.abs(wx - I.a.x - I.o);
@@ -5646,8 +5652,11 @@ function dxfCrea(walls, nome, aps, scale, add, own, qui) {   // qui = rilievo ap
     // scale: dritta con la larghezza, il passo e il numero di alzate del disegno (proposte); il verso di salita non si legge dal DXF: si gira dal pannello
     scale.forEach(c => { if (c.U) { dxfScalaU(pl, c, x0, y0); return; } const bq = c.bbN || c.bb, st = newStair('dritta', 0, 0), tw = bq[2] - bq[0], th = bq[3] - bq[1]; Object.assign(st, {b:f2(c.m1 !== undefined ? c.m1 - c.m0 : c.t1 - c.t0), n:String(c.n), p:f2(c.th)});
       let best = 1e9; [0, 90].forEach(r => { st.rot = r; const b = stairPrims(st).bbox, e = Math.abs(b[2] - b[0] - tw) + Math.abs(b[3] - b[1] - th); if (e < best) { best = e; st.rotB = r; } }); st.rot = st.rotB; delete st.rotB;
-      const b = stairPrims(st).bbox; st.x = r4(num(st.x) + bq[0] - x0 - b[0]); st.y = r4(num(st.y) + bq[1] - y0 - b[1]); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); }); }
+      const b = stairPrims(st).bbox; st.x = r4(num(st.x) + bq[0] - x0 - b[0]); st.y = r4(num(st.y) + bq[1] - y0 - b[1]); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); });
+    ripulisci(pl); Scrivi.daMuri(pl); }
+  catch (err) { Object.keys(n).forEach(k => delete n[k]); Object.assign(n, JSON.parse(tutto)); alert('Con i muri di questo disegno non riesco a fare la pianta: ' + err.message + '. Il rilievo è rimasto com\'era.'); return null; }
   finally { R = old; }
+  if (n === R) { ui.undo = [prima]; ui.redo = []; }   // «Annulla» torna al foglio vuoto
   return n;
 }
 /* ---- finestra: 1) unità e layer, 2) anteprima dei muri trovati ---- */
@@ -5739,12 +5748,12 @@ $('#dDxf').addEventListener('click', e => {
   if (t.id === 'dxAv') { dxfPasso2(); return; }
   if (t.id === 'dxInd') { dxfPasso1(); return; }
   if (t.id === 'dxCrea') { const keep = dxfS.res.muri.filter(w => !dxfS.off.has(w.id)); if (!keep.length) return;
-    const kid = new Set(keep.map(w => w.id)), n = dxfCrea(keep, 'Da DXF ' + dxfS.name.replace(/\.dxf$/i, ''), dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), false, dxfS.solo !== null, ui.dxfDa === 'nuovo' ? R : null); dlg.close(); dxfS = null; arcPut(n);
-    if (n === R) { ui.nuovo = null; ui.sel = null; ui.undo = []; ui.redo = []; ui.fitted = false; vai('pianta'); save(); } else openRilievo(n); toast('Rilievo creato dal DXF: ora scrivi le misure sul posto.'); return; }
+    const kid = new Set(keep.map(w => w.id)), n = dxfCrea(keep, 'Da DXF ' + dxfS.name.replace(/\.dxf$/i, ''), dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), false, dxfS.solo !== null, ui.dxfDa === 'nuovo' ? R : null); if (!n) return; dlg.close(); dxfS = null; arcPut(n);
+    if (n === R) { ui.nuovo = null; ui.sel = null; ui.fitted = false; vai('pianta'); save(); } else openRilievo(n); toast('Rilievo creato dal DXF: ora scrivi le misure sul posto.'); return; }
   if (t.id === 'dxPiano') { const keep = dxfS.res.muri.filter(w => !dxfS.off.has(w.id)); if (!keep.length || R.demo) return;
     const gn = dxfS.solo !== null ? dxfS.gr[dxfS.solo].nome : dxfS.gr.length === 1 ? dxfS.gr[0].nome : '', nm = prompt('Nome del nuovo piano:', gn || (R.piani.length ? 'Piano primo' : 'Piano terra')); if (!nm) return;
-    const kid = new Set(keep.map(w => w.id)); dxfCrea(keep, nm, dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), true, dxfS.solo !== null);
-    dlg.close(); dxfS = null; ui.sel = null; ui.undo = []; ui.redo = []; ui.fitted = false; render(); save(); toast('Piano creato dal DXF: ora scrivi le misure sul posto.'); return; }
+    const kid = new Set(keep.map(w => w.id)); if (!dxfCrea(keep, nm, dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), true, dxfS.solo !== null)) return;
+    dlg.close(); dxfS = null; ui.sel = null; ui.fitted = false; render(); save(); toast('Piano creato dal DXF: ora scrivi le misure sul posto.'); return; }
   if (t.dataset && t.dataset.gr !== undefined) { const i = +t.dataset.gr; dxfS.solo = i < 0 ? null : i; dxfS.off = new Set(); if (i >= 0) { const g = dxfS.gr[i]; dxfS.res.muri.forEach(w => { if (!g.ids.has(w.id)) dxfS.off.add(w.id); }); dxfS.res.scale.forEach(c => { if (!g.ids.has(c.id)) dxfS.off.add(c.id); }); } dxfDisegna(); return; }
   const w = t.closest && t.closest('[data-dw]'); if (w) { const id = +w.dataset.dw; if (dxfS.off.has(id)) dxfS.off.delete(id); else dxfS.off.add(id); dxfDisegna(); }
 });
