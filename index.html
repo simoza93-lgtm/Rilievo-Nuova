@@ -75,6 +75,8 @@ label.tb:has(input:checked){color:var(--acc);background:var(--accbg)}
 body.sidoff #sidecol{display:none!important} body.sidoff .cols,body.full.sidoff .cols{grid-template-columns:minmax(0,1fr)}
 #vrot svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #appan{position:absolute;top:70px;right:8px;z-index:7;width:184px;max-height:calc(100% - 78px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px}
+#scbar{position:absolute;bottom:72px;left:50%;transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);white-space:nowrap} #scbar[hidden]{display:none} #scbar button,.scr button{min-width:48px;min-height:48px} #scbar .pm,.scr .pm{font-size:24px;font-weight:700;padding:0} #scbar b{min-width:118px;text-align:center}
+.scr{display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid var(--line)} .scr b{flex:1;font-size:14px} .scr span{min-width:74px;text-align:center;font-size:13px} .scr+.grid{margin-bottom:6px}
 #appan .aph{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 6px 8px;font-weight:700;font-size:14px}
 #appan .aph button{width:32px;height:32px;border:0;border-radius:9px;background:none;color:var(--ink);font-size:16px;padding:0}
 #appan .apl{display:grid;grid-template-columns:1fr 1fr;gap:4px}
@@ -1796,13 +1798,21 @@ function totPiano(rows) {
 }
 
 /* ================= scale ================= */
-const TIPI_SC = {dritta:'Dritta', L:'A L', U:'A U', chiocciola:'A chiocciola', asc:'Attorno all\'ascensore', lift:'Ascensore'};
-const TIPI_SCALA = Object.fromEntries(Object.entries(TIPI_SC).filter(([k]) => k !== 'lift'));   // tipi nel menu della scala (l'ascensore è a parte)
+const TIPI_SC = {comp:'A elementi', dritta:'Dritta', L:'A L', U:'A U', chiocciola:'A chiocciola', asc:'Attorno all\'ascensore', lift:'Ascensore'};
+const TIPI_SCALA = Object.fromEntries(Object.entries(TIPI_SC).filter(([k]) => k !== 'lift' && k !== 'comp'));   // tipi nel menu della scala (l'ascensore è a parte)
 // scala attorno all'ascensore: porta dell'ascensore verso l'ingresso (lato senza rampe), il fondo, la prima o l'ultima rampa
 const ASC_PS = {ing:'Verso l\'ingresso', fondo:'Verso il fondo', r1:'Verso la prima rampa', rU:'Verso l\'ultima rampa'};
 const H_TAGLIO = 1.40;   // piano di taglio della pianta: oltre si disegna tratteggiato
-const SC_SYNC = ['tipo', 'rot', 'mano', 'b', 'b2', 'b3', 'b4', 'p', 'pian', 'pianL', 'g', 'pPon', 'pP', 'pPL', 'pAon', 'pA', 'pAL', 'D', 'ang', 'comune', 'nr', 'ax', 'ay', 'as', 'pw', 'ps'];   // forma comune a tutti i piani; alzate e alzata sono di ogni tratto
+const SC_SYNC = ['tipo', 'rot', 'mano', 'b', 'b2', 'b3', 'b4', 'p', 'pian', 'pianL', 'g', 'pPon', 'pP', 'pPL', 'pAon', 'pA', 'pAL', 'D', 'ang', 'comune', 'nr', 'ax', 'ay', 'as', 'pw', 'ps', 'el'];   // forma comune a tutti i piani; alzate e alzata sono di ogni tratto
 const SC_DIR = {sale:'Sale (partenza)', inter:'Sale e scende (piano intermedio)', scende:'Scende (arrivo)'};
+/* ---- scala a elementi: st.el = [{m: alzate, L: lunghezza misurata, g: svolta (su dritto, dx, sx, Udx, Usx), w: gradini nell'angolo (1 = pianerottolo), D: profondità, z: distanza tra le rampe}];
+   st.H = altezza totale. La prima rampa sale verso l'alto del disegno (poi st.rot); g, w, D e z dicono come si arriva alla rampa da quella prima ---- */
+const SC_G = {su:'dritto', dx:'a destra', sx:'a sinistra', Udx:'torna indietro a destra', Usx:'torna indietro a sinistra'}, SC_P = 0.27;
+function scMis(st, out) { const pos = (x, d) => num(x) > 0 ? num(x) : d;
+  const el = out.el = st.el.map(e => { const m = Math.max(1, Math.round(+e.m) || 1), z = num(e.z); return {m, b:out.b, p:m > 1 && num(e.L) > 0 ? num(e.L) / (m - 1) : SC_P, g:e.g, w:e.g === 'su' ? 1 : Math.max(1, +e.w || 1), D:pos(e.D, out.b), z:isFinite(z) && z >= 0 ? z : 0.10}; });
+  out.n = el.reduce((t, e, i) => t + e.m + (i ? e.w - 1 : 0), 0); out.a = num(st.H) > 0 ? num(st.H) / out.n : out.a; out.p = Math.min(...el.filter(e => e.m > 1).map(e => e.p), 9); if (out.p === 9) out.p = SC_P;
+  out.nRm = el.length; out.B = el.map(e => e.b); out.bMin = Math.min(...out.B); out.bLast = out.B[el.length - 1]; }
+const scNome = (st, i, g) => g ? (st.el[i].w > 1 ? 'Gradini nell\'angolo' : 'Pianerottolo') : 'Rampa ' + (i + 1);
 function stP(st) {
   const v = (k, d) => { const x = num(st[k]); return x > 0 ? x : d; };
   const n = Math.max(2, Math.round(v('n', 16))), b = v('b', 0.9);
@@ -1818,6 +1828,7 @@ function stP(st) {
   const ld = st.tipo !== 'chiocciola' && st.tipo !== 'lift', b0 = B[0], bL = B[nRm - 1];
   out.pPon = ld && !!st.pPon; out.pP = v('pP', b0); out.pPL = Math.max(b0, v('pPL', b0));
   out.pAon = ld && !!st.pAon; out.pA = v('pA', bL); out.pAL = Math.max(bL, v('pAL', bL)); out.bLast = out.pAon ? out.pAL : bL;
+  if (st.tipo === 'comp') scMis(st, out);
   if (st.tipo === 'lift') Object.assign(out, {ax:v('ax', 1.5), ay:v('ay', 1.5), as:v('as', 0.20), pw:v('pw', 0.80)});
   if (st.tipo === 'asc') {   // attorno all'ascensore: rampe (2, 3 o 4), alzate per rampa (scritte o divise in parti uguali), vano dell'ascensore
     const nr = [2, 3, 4].includes(+st.nr) ? +st.nr : 3, li = String(st.na || '').split(/[^0-9]+/).filter(Boolean).map(Number).filter(x => x > 0);
@@ -1841,7 +1852,7 @@ function liftShape(x0, y0, Wx, Wy, t, side, pw) {
   const c = 0.05, cab = [[t + c, t + 0.03], [along - t - c, t + 0.03], [along - t - c, deep - t - c], [t + c, deep - t - c]].map(q => M(q[0], q[1]));
   return {walls, cab, cross:[[cab[0], cab[2]], [cab[1], cab[3]]], door:[[M(g0, t * 0.35), M(g0 + w * 0.55, t * 0.35)], [M(g1 - w * 0.55, t * 0.65), M(g1, t * 0.65)]], area:Wx * Wy}; }
 function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove far cadere l'origine della scala, per tenere allineati i due tratti di un piano intermedio
-  const P = stP(st), {n, n1, n2, b, p} = P, segs = [], nums = [], zig = [], out0 = {};
+  const P = stP(st), {n, n1, n2, b, p} = P, segs = [], nums = [], zig = [], out0 = {el:[]};
   // gradini ritoccati a mano (st.ed[k] = [ax, ay, bx, by] nel disegno della scala prima di specchio, rotazione e posizione); la chiocciola no
   const ED = st.tipo !== 'chiocciola' && st.ed ? st.ed : {}, ris = [], bbPts = [];
   let arrow = [], area = 0;
@@ -1851,7 +1862,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
   // rampa di m alzate: la prima è la numero k0 + 1; u = verso di salita, v = verso della larghezza
   let arrL = null;   // linea dell'ultima alzata (dove la scala sbarca) e verso di salita
   const RI = [];   // rampe disegnate (per i pianerottoli di partenza e di arrivo)
-  const ramp = (O, u, v, m, k0, b = P.b) => { RI.push({O, u, v, m, b});
+  const ramp = (O, u, v, m, k0, b = P.b, p = P.p) => { RI.push({O, u, v, m, b, p});
     const at = (s, t) => [O[0] + u[0] * s + v[0] * t, O[1] + u[1] * s + v[1] * t], RR = [];
     for (let j = 0; j < m; j++) { const k = k0 + j, e = ED[k], A0 = at(j * p, 0), B0 = at(j * p, b); bbPts.push(A0, B0);
       const A = e ? [e[0], e[1]] : A0, B = e ? [e[2], e[3]] : B0; RR.push({A, B}); ris.push({k, j, A, B, u, ed:!!e}); }
@@ -1922,6 +1933,36 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
     // ingombro: tutto il riquadro (anche i pianerottoli e il pozzo), perché la scala si accosti ai muri del vano
     [[0, 0], [X1 + wR, top + wT]].forEach(q => { segs.push({a:q, b:q, h:0, dash:false, ghost:true}); bbPts.push(q); });
     area = (X1 + wR) * (top + wT) - Wx * Wy;
+  } else if (st.tipo === 'comp') {
+    out0.tr = []; let O = [0, 0], u = [0, 1], k0 = 0, pre = null; const me = q => [0, 1].map(i => q.reduce((t, z) => t + z[i], 0) / q.length);
+    P.el.forEach((e, i) => { const b = e.b;
+      if (i) { const v = [u[1], -u[0]], E = O, U = u, b0 = pre.b, Q = (s, t) => [E[0] + U[0] * s + v[0] * t, E[1] + U[1] * s + v[1] * t], dx = e.g.endsWith('dx'), giro = e.g[0] === 'U', D = giro || e.g === 'su' ? e.D : Math.max(b, e.D);
+        const t0 = e.g === 'Usx' ? -e.z - b : 0, t1 = e.g === 'Udx' ? b0 + e.z + b : b0, pv = giro ? (dx ? b0 + e.z / 2 : -e.z / 2) : dx ? b0 : 0, hL = k0 * P.a;
+        // giro esterno del pianerottolo, dal lato della rampa che arriva a quello della rampa che parte
+        const giroE = dx ? [[t0, 0], [t0, D], [t1, D]] : [[t1, 0], [t1, D], [t0, D]]; if (giro) giroE.push([dx ? t1 : t0, 0]);
+        out0.el.push({i, g:true});
+        if (e.g === 'su') { add(Q(0, 0), Q(D, 0), hL); add(Q(0, b0), Q(D, b0), hL); out0.tr.push({k:k0 - 1, i, g:true, poly:[Q(0, 0), Q(D, 0), Q(D, b0), Q(0, b0)]}); O = Q(D, 0); }
+        else {
+          // raggi dallo spigolo interno: dividono l'angolo in parti uguali
+          const ray = f => { const an = (dx ? Math.PI : 0) + (dx ? -1 : 1) * f * (giro ? Math.PI : Math.PI / 2), c = Math.cos(an), n = Math.sin(an);
+            const l = Math.min(c > 1e-9 ? (t1 - pv) / c : c < -1e-9 ? (t0 - pv) / c : 1e9, n > 1e-9 ? D / n : 1e9); return [pv + c * l, n * l]; };
+          const lung = q => { let s = 0; for (let j = 1; j < giroE.length; j++) { const a = giroE[j - 1], c = giroE[j], L = Math.hypot(c[0] - a[0], c[1] - a[1]), da = Math.hypot(q[0] - a[0], q[1] - a[1]), db = Math.hypot(q[0] - c[0], q[1] - c[1]); if (Math.abs(da + db - L) < 1e-6) return s + da; s += L; } return s; };
+          const H = Array.from({length:e.w + 1}, (_, j) => j === 0 ? giroE[0] : j === e.w ? giroE[giroE.length - 1] : ray(j / e.w)), sp = H.map(lung), A1 = giroE.map(lung), W = (q => Q(q[1], q[0]));
+          for (let j = 0; j < e.w; j++) { const giu = [H[j], ...giroE.filter((_, z) => A1[z] > sp[j] + 1e-6 && A1[z] < sp[j + 1] - 1e-6), H[j + 1]], h = hL + j * P.a, k = k0 - 1 + j;
+            for (let z = 1; z < giu.length; z++) add(W(giu[z - 1]), W(giu[z]), h);
+            const poly = [Q(0, pv), ...giu.map(W)], cen = me(poly); out0.tr.push({k, i, g:true, poly});
+            if (e.w > 1) { if (j) { const f = j / e.w * (giro ? Math.PI : Math.PI / 2), ud = [0, 1].map(z => U[z] * Math.cos(f) + (dx ? 1 : -1) * v[z] * Math.sin(f)), pe = Q(0, pv), ou = W(H[j]), ED0 = ED[k], A = ED0 ? [ED0[0], ED0[1]] : dx ? ou : pe, B = ED0 ? [ED0[2], ED0[3]] : dx ? pe : ou;
+                ris.push({k, j:0, A, B, u:ud, ed:!!ED0}); add(A, B, (k + 1) * P.a, true); nums.push({p:cen, t:String(k + 1)});
+                if (k === kc - 1 && kc < n) { const mz = ray((j + 0.5) / e.w), z = (r, o) => W([pv + (mz[0] - pv) * r - mz[1] * o, mz[1] * r + (mz[0] - pv) * o]); zig.push([z(0, 0), z(0.44, 0), z(0.47, 0.08), z(0.53, -0.08), z(0.56, 0), z(1.06, 0)]); } }
+              else nums[nums.length - 1].p = cen; } }
+          if (giro) { if (e.z > 0.001) add(Q(0, dx ? b0 : -e.z), Q(0, dx ? b0 + e.z : 0), hL); } else if (D > b + 1e-6) add(Q(0, pv), Q(D - b, pv), hL);
+          arrow.push(...(giro ? [Q(D / 2, b0 / 2), Q(D / 2, dx ? t1 - b / 2 : t0 + b / 2)] : [Q(D - b / 2, b0 / 2)]));
+          O = giro ? Q(0, dx ? t1 : -e.z) : dx ? Q(D, b0) : Q(D - b, 0); u = giro ? [-U[0], -U[1]] : dx ? v : [-v[0], -v[1]]; }
+        area += (t1 - t0) * D; k0 += e.w - 1; }
+      const v = [u[1], -u[0]], at = (s, t) => [O[0] + u[0] * s + v[0] * t, O[1] + u[1] * s + v[1] * t], L = (e.m - 1) * e.p, ult = i === P.el.length - 1;
+      out0.el.push({i, O, u, v, b, L}); ramp(O, u, v, e.m, k0, b, e.p);
+      for (let j = 0; j < e.m - (ult ? 0 : 1); j++) out0.tr.push({k:k0 + j, i, poly:[at(j * e.p, 0), at((j + 1) * e.p, 0), at((j + 1) * e.p, b), at(j * e.p, b)]});   // dopo l'ultima alzata un gradino: è l'attacco al solaio
+      arrow.push(at(0, b / 2), at(L, b / 2)); area += b * L; k0 += e.m; O = at(L, 0); pre = e; });
   } else {
     ramp([0, 0], [0, 1], [1, 0], n, 0);
     arrow = [[b / 2, 0], [b / 2, (n - 1) * p]];
@@ -1937,7 +1978,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
       if (t0 < -1e-6) add(at(s0, t0), at(s0, 0), h, true); if (t1 > Q.b + 1e-6) add(at(s0, Q.b), at(s0, t1), h, true);
       add(at(s0, t0), at(s1, t0), h, true); add(at(s1, t0), at(s1, t1), h, true); add(at(s0, t1), at(s1, t1), h, true); return {a:at(s1, t0), b:at(s1, t1)}; };
     if (P.pPon) land(RI[0], 0, -1, P.pP, P.pPL, 0.001);
-    if (P.pAon) { const Q = RI[RI.length - 1], e = land(Q, (Q.m - 1) * p, 1, P.pA, P.pAL, n * P.a); arrL = {a:e.a, b:e.b, u:Q.u}; }
+    if (P.pAon) { const Q = RI[RI.length - 1], e = land(Q, (Q.m - 1) * Q.p, 1, P.pA, P.pAL, n * P.a); arrL = {a:e.a, b:e.b, u:Q.u}; }
   }
   // specchio (gira a sinistra), rotazione, posizione: (x, y) = angolo in basso a sinistra dell'ingombro
   const mir = st.mano === 'sx' && st.tipo !== 'chiocciola', rot = ((+st.rot || 0) % 360 + 360) % 360;
@@ -1956,7 +1997,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
   out.zc = out.zig.length ? out.zig[0][2] : null;
   out.segs = out.segs.filter((sg, i) => !segs[i].ghost);   // i punti d'ingombro non si disegnano
   if (out0.lift) { const L0 = out0.lift; out.lift = {walls:L0.walls.map(T), cab:L0.cab.map(T), cross:L0.cross.map(z => z.map(T)), door:L0.door.map(z => z.map(T)), area:L0.area}; }
-  out.fit = out0.fit || []; out.bb0 = bb;
+  out.fit = out0.fit || []; out.bb0 = bb; if (out0.tr) { out.tr = out0.tr.map(t => Object.assign({}, t, {poly:t.poly.map(T)})); out.el = out0.el; }
   out.ris = ris.map(r => ({k:r.k, j:r.j, a:T(r.A), b:T(r.B), la:r.A, lb:r.B, u:r.u, uw:T0(r.u), ed:r.ed})); out.inv = inv;
   return out;
 }
@@ -1984,7 +2025,7 @@ function stairPrims(st) {
     const sale = st.dir !== 'scende', o = stairRaw(st, sale);
     o.arrs = [mkArrow(sale ? o.path : o.path.slice().reverse(), sale ? 'SALE' : 'SCENDE', sale, o.center, circ)]; return o;
   }
-  const dep = stairRaw(st, true), arr = stairRaw(Object.assign({}, st, {n:st.nA || st.n, a:st.aA || st.a, n1:st.n1A || st.n1, na:st.naA || ''}), false, dep.bb0);
+  const dep = stairRaw(st, true), arr = stairRaw(Object.assign({}, st, {n:st.nA || st.n, a:st.aA || st.a, n1:st.n1A || st.n1, na:st.naA || '', H:st.HA || st.H}), false, dep.bb0);
   // pieni: la rampa che parte fino al taglio e quella che arriva da sotto oltre il taglio; tratteggiate le altre parti
   // (la rampa che sale oltre 1,40 e quella che arriva sotto il taglio), tolte dove cadono sopra una linea piena
   const solid = dep.segs.filter(x => !x.dash).concat(arr.segs.filter(x => !x.dash));
@@ -1994,11 +2035,55 @@ function stairPrims(st) {
   const o = {segs:hidden.concat(solid), zig:dep.zig,
     nums:dep.nums.filter(x => +x.t <= dep.kc).concat(arr.nums.filter(x => +x.t > arr.kc)),
     bbox:[Math.min(dep.bbox[0], arr.bbox[0]), Math.min(dep.bbox[1], arr.bbox[1]), Math.max(dep.bbox[2], arr.bbox[2]), Math.max(dep.bbox[3], arr.bbox[3])],
-    area:arr.area, kc:dep.kc, kcA:arr.kc, center:dep.center, arrs:[], lift:dep.lift, fit:dep.fit.concat(arr.fit), ris:dep.ris, inv:dep.inv};
+    area:arr.area, kc:dep.kc, kcA:arr.kc, center:dep.center, arrs:[], lift:dep.lift, fit:dep.fit.concat(arr.fit), ris:dep.ris, inv:dep.inv, tr:dep.tr, el:dep.el};
   const sp = dep.zc ? clipPath(dep.path, dep.zc) : dep.path; if (sp) o.arrs.push(mkArrow(sp, 'SALE', true, o.center, circ));
   const dp = arr.zc ? clipPath(arr.path.slice().reverse(), arr.zc) : null; if (dp) o.arrs.push(mkArrow(dp, 'SCENDE', false, o.center, circ));
   return o;
 }
+// scala a elementi mentre si traccia: ui.scO = id della scala aperta (il tratto dopo le aggiunge una rampa), ui.scT = {i, g} pezzo scelto
+const scAperta = () => ui.scO && (piano().stairs || []).find(s => s.id === ui.scO) || null;
+function scTratto(w0, w1) { const st = scAperta(), asse = d => Math.abs(d[0]) > Math.abs(d[1]) ? [Math.sign(d[0]), 0] : [0, Math.sign(d[1])];
+  if (!st) { const d = asse([w1[0] - w0[0], w1[1] - w0[1]]), m = Math.max(2, Math.round(Math.max(Math.abs(w1[0] - w0[0]), Math.abs(w1[1] - w0[1])) / SC_P) + 1);
+    const s = {id:uid(), link:uid(), tipo:'comp', dir:'sale', rot:d[1] > 0 ? 0 : d[0] < 0 ? 90 : d[1] < 0 ? 180 : 270, mano:'dx', x:0, y:0, b:'0,90', a:'0,18', p:'0,27', H:'', el:[{m}], comune:false};
+    const r = stairPrims(s).ris[0]; s.x = r4(w0[0] - (r.a[0] + r.b[0]) / 2); s.y = r4(w0[1] - (r.a[1] + r.b[1]) / 2); return s; }
+  const s = JSON.parse(JSON.stringify(st)), P = stairPrims(st), Z = P.el[P.el.length - 1], q0 = P.inv(w0), q1 = P.inv(w1), d = asse([q1[0] - q0[0], q1[1] - q0[1]]), dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const e = {m:2, w:1, g:dot(d, Z.u) > .5 ? 'su' : dot(d, Z.v) > .5 ? 'dx' : dot(d, Z.v) < -.5 ? 'sx' : dot([(q0[0] + q1[0]) / 2 - Z.O[0], (q0[1] + q1[1]) / 2 - Z.O[1]], Z.v) >= Z.b / 2 ? 'Udx' : 'Usx'};
+  s.el.push(e); const N = stairPrims(s), z = N.el[N.el.length - 1]; e.m = Math.max(1, Math.round(dot([q1[0] - z.O[0], q1[1] - z.O[1]], z.u) / SC_P) + 1); scFermo(st, s); return s; }
+// la scala cambia forma ma la prima alzata resta dov'è
+function scFermo(prima, dopo) { const a = stairPrims(prima).ris[0].a, b = stairPrims(dopo).ris[0].a; dopo.x = r4(num(dopo.x) + a[0] - b[0]); dopo.y = r4(num(dopo.y) + a[1] - b[1]); }
+// si accosta (entro 0,30 m) alla faccia interna dei muri: se un lato è già accostato, in quella direzione non si muove
+function scAccosta(st) { const b = stairPrims(st).bbox, m = [null, null];
+  (G.runs || []).forEach(r => { const i = r.H ? 1 : 0, f = (r.H ? r.P.y : r.P.x) + r.o + r.sg * r.t / 2, g = r.sg > 0 ? f - b[i] : f - b[i + 2], lo = axC(r.P, r.H) + r.eA, hi = axC(r.Q, r.H) - r.eB;
+    if (Math.abs(g) <= 0.30 && Math.min(hi, b[3 - i]) - Math.max(lo, b[1 - i]) > 0.01 && (m[i] == null || Math.abs(g) < Math.abs(m[i]))) m[i] = g; });
+  if (m[0]) st.x = r4(num(st.x) + m[0]); if (m[1]) st.y = r4(num(st.y) + m[1]); }
+function scCambia(st, fn) { const pl = piano(), com = JSON.parse(JSON.stringify(st)); pushUndo(); fn(st); if (st.ed) { delete st.ed; toast('I gradini spostati a mano sono tornati alla forma automatica.'); }
+  scFermo(com, st); scAccosta(st); anchorStair(pl, st); R.piani.forEach(pp => (pp.stairs || []).forEach(o => { if (o === st || o.link !== st.link) return; const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(st.el)); delete o.ed; scFermo(c, o); anchorStair(pp, o); })); update(true); scBar(); }
+function scPosa(g) { const pl = piano(), st = scAperta(); if (st) scCambia(st, s => { s.el = g.el; }); else { pushUndo(); scAccosta(g); anchorStair(pl, g); (pl.stairs = pl.stairs || []).push(g); ui.scO = g.id; ui.sel = null; update(true); toast('Prima rampa. Ora tira la seconda nella direzione che vuoi: il pianerottolo nasce da solo.'); }
+  ui.scT = {i:g.el.length - 1, g:false}; draw(); scBar(); }
+// tocco: sceglie una rampa o un pianerottolo (anche di un'altra scala a elementi, che si riapre)
+function scTocca(w) { const L = (piano().stairs || []).filter(s => s.tipo === 'comp').sort((a, b) => (b.id === ui.scO) - (a.id === ui.scO));
+  for (const s of L) { const t = stairPrims(s).tr.find(t => Cuore.dentro(w, t.poly)); if (t) { ui.scO = s.id; ui.scT = {i:t.i, g:!!t.g}; break; } } draw(); scBar(); }
+function scPiu(st, i, g, d) { const e = st.el[i]; if (g) { const w = e.w || 1, z = d > 0 ? (w === 1 ? 2 : w + 1) : w === 2 ? 1 : w - 1; if (e.g === 'su' || z < 1 || z > (e.g[0] === 'U' ? 10 : 6)) return; scCambia(st, s => { s.el[i].w = z; }); }
+  else if (e.m + d >= 1 && e.m + d <= 40) scCambia(st, s => { s.el[i].m = e.m + d; }); }
+const scConta = (e, g) => g ? (e.w > 1 ? e.w + ' gradini' : 'piano') : e.m + (e.m === 1 ? ' alzata' : ' alzate');
+function scBar() { const b = $('#scbar'); if (!b) return; const st = ui.scGhost && ui.scGhost.tipo === 'comp' ? ui.scGhost : scAperta(), viva = !!ui.scGhost; b.hidden = ui.placeSc !== 'comp' || !st; if (b.hidden) { b.innerHTML = ''; return; }
+  const T = viva || !ui.scT || !st.el[ui.scT.i] ? {i:st.el.length - 1, g:false} : ui.scT, e = st.el[T.i], fisso = T.g && e.g === 'su';
+  b.innerHTML = `<button class="pm" data-scb="-" ${viva || fisso ? 'disabled' : ''}>−</button><b>${T.g ? e.w > 1 ? 'Angolo' : 'Pianerottolo' : 'Rampa ' + (T.i + 1)}<br>${scConta(e, T.g)}</b><button class="pm" data-scb="+" ${viva || fisso ? 'disabled' : ''}>+</button><span class="mut">Totale<br>${stP(st).n} alzate</span><button data-scb="x" ${viva ? 'disabled' : ''}>Togli ultima</button><button data-scb="m" ${viva ? 'disabled' : ''}>Misure</button><button class="pri" data-scb="ok" ${viva ? 'disabled' : ''}>Fine</button>`; }
+function scTogli(st) { if (st.el.length > 1) { scCambia(st, s => { s.el.pop(); }); ui.scT = {i:st.el.length - 1, g:false}; } else { pushUndo(); piano().stairs = piano().stairs.filter(x => x !== st); ui.scO = ui.scT = null; ui.sel = null; update(true); } draw(); scBar(); }
+function scPannello(sc, el) { const P = stP(sc), pl = piano(), up = sc.dir !== 'scende', on = stEdOn() === sc, nEd = Object.keys(sc.ed || {}).length;
+  const I = (i, f, lab, ph) => `<div><label class="l">${lab}</label><input data-sci="${i}:${f}" value="${esc(sc.el[i][f] || '')}" placeholder="${ph}" inputmode="decimal"></div>`, riga = (i, g, n) => `<div class="scr"><b>${n}</b>${g && sc.el[i].g === 'su' ? '' : `<button class="pm" data-scp="${i}:${+g}:-1">−</button><span>${scConta(sc.el[i], g)}</span><button class="pm" data-scp="${i}:${+g}:1">+</button>`}</div>`;
+  el.innerHTML = `<div class="cardh">Scala a elementi <span class="sp"></span><button class="sm bad" id="bDelS">Elimina scala</button></div>
+    <div class="grid">${inp('H', sc.H || '', 'Altezza totale (m)', '', true, 'data-st').replace('<input ', `<input placeholder="${f2(P.n * P.a)}" `)}${inp('b', sc.b, 'Larghezza rampe (m)', '', true, 'data-st')}</div>
+    <div class="info" id="sInfo">${stInfo(sc)}</div>
+    ${sc.el.map((e, i) => (i ? riga(i, true, `${scNome(sc, i, true)} <span class="mut">${SC_G[e.g]}</span>`) + `<div class="grid">${I(i, 'D', 'Profondità (m)', f2(P.el[i].D))}${e.g[0] === 'U' ? I(i, 'z', 'Distanza tra le rampe (m)', f2(P.el[i].z)) : ''}</div>` : '')
+      + riga(i, false, 'Rampa ' + (i + 1)) + (e.m > 1 ? `<div class="grid">${I(i, 'L', 'Lunghezza, dalla prima all\'ultima alzata (m)', f2((e.m - 1) * SC_P))}</div>` : '')).join('')}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button id="bScAgg">✎ Aggiungi rampe con la penna</button><button id="bScTog">Togli ultima</button><button id="bRotS">↻ Ruota 90°</button><button id="bStEd" class="${on ? 'pri' : ''}">${on ? '✓ Fine modifica' : 'Sposta gradini'}</button>${nEd ? `<button id="bStRstAll">Ripristina gradini (${nEd})</button>` : ''}</div>
+    <div class="grid"><div><label class="l">In questo piano</label><select data-st="dir" data-re>${opt(SC_DIR, sc.dir)}</select></div></div>
+    <label class="chk" style="margin:8px 0"><input type="checkbox" data-st="comune" ${sc.comune ? 'checked' : ''}> Scala comune (condominiale o di uso pubblico)</label>
+    <label class="chk" style="margin:0 0 8px"><input type="checkbox" data-st="varco" data-re ${varcoOn(sc) ? 'checked' : ''}> Apri il varco nel muro dove sbarca</label>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button id="bLinkS">${up ? 'Riporta al piano superiore' : 'Riporta al piano inferiore (sale)'}</button>${up ? '<button id="bLinkAll">Riporta su tutti i piani sopra</button>' : ''}
+    <label class="chk"><input type="checkbox" id="cVano" ${ui.copyVano !== false ? 'checked' : ''}> anche i muri del vano</label></div>
+    <p class="hint">In grigio i valori proposti: scrivi quelli misurati. L'alzata è l'altezza totale divisa per il numero di alzate; la pedata è la lunghezza della rampa divisa per i suoi gradini.</p>`; }
 function newStair(tipo, cx, cy) {
   const st = {id:uid(), link:uid(), tipo, dir:'sale', rot:0, mano:'dx', x:0, y:0, b:'0,90', n:'16', a:'0,18', p:'0,27', n1:'8', pian:'', g:'0,10', D:'1,60', ang:'360', comune:false};
   if (tipo === 'asc') Object.assign(st, {b:'1,00', n:'18', nr:'3', na:'', ax:'1,50', ay:'1,50', as:'0,20', pw:'0,80', ps:'ing'});
@@ -2805,7 +2890,7 @@ function render() {
         <div class="tcl tmain"><div class="tg" data-g="sel"><button class="tb" data-fly="sel" data-auto="1"><svg viewBox="0 0 24 24"><path d="M6 3l12 9-6 1 3.5 7-2.5 1-3.5-7L5 18z"/></svg><span>Seleziona</span><i class="car"></i></button><div class="tfly"><button class="tb" data-mode="select"><svg viewBox="0 0 24 24"><path d="M6 3l12 9-6 1 3.5 7-2.5 1-3.5-7L5 18z"/></svg><span>Seleziona</span></button><button class="tb" data-win="1" title="Tocca un angolo e poi quello opposto (anche dentro gli ambienti)"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1" stroke-dasharray="3 2.5"/><path d="M14 13l6 6M14 13h4M14 13v4"/></svg><span>Rettangolo</span></button><button class="tb" data-mode="pan"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span>Sposta vista</span></button></div></div><div class="tg" data-g="muri"><button class="tb" data-fly="muri" data-auto="1"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" stroke-width="2.2"/><path d="M6 8l-3 4M11 8l-6 8M16 8l-6 8M21 8l-6 8M21 13l-2 3" stroke-width="1.2"/></svg><span>Muri</span><i class="car"></i></button><div class="tfly"><button class="tb" data-mode="draw" data-tw="P"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" stroke-width="2.2"/><path d="M6 8l-3 4M11 8l-6 8M16 8l-6 8M21 8l-6 8M21 13l-2 3" stroke-width="1.2"/></svg><span>Perimetrali</span></button><button class="tb" data-mode="draw" data-tw="T"><svg viewBox="0 0 24 24"><path d="M3 10h18M3 14h18" stroke-width="1.9"/></svg><span>Tramezzi</span></button><button class="tb" data-mode="draw" data-tw="W" title="Ringhiera: rossa, sottile, con altezza"><svg viewBox="0 0 24 24"><path d="M3 12h18" stroke-width="1.2"/><path d="M5 8v8M9 8v8M13 8v8M17 8v8M21 8v8" stroke-width="1.2"/></svg><span>Ringhiere</span></button><button class="tb" data-mode="draw" data-tw="S" title="Superficie esterna: si disegna come un muro (linea gialla sottile). Quando si chiude, scegli la destinazione (marciapiede, terrazzo…) e escono i m²"><svg viewBox="0 0 24 24"><path d="M4 18V7l8-3 8 5v9z" stroke-dasharray="3 2"/></svg><span>Superficie</span></button><button class="tb" data-pil="1" title="Pilastro pieno: tocca, trascina e solleva per posarlo"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" fill="currentColor"/></svg><span>Pilastro</span></button></div></div><button class="tb" data-dente="1" title="Dente: tocca dove comincia, poi la parte del muro che si sposta"><svg viewBox="0 0 24 24"><path d="M3 16h8V8h10" stroke-width="2.2"/><path d="M16 19v-7M13.5 14.5L16 12l2.5 2.5" stroke-width="1.4"/></svg><span>Dente</span></button><button class="tb" data-cat="porte" title="Porte: si apre a destra il pannello con i tipi"><svg viewBox="0 0 24 24"><path d="M2 18h4M18 18h4" stroke-width="2.2"/><path d="M6 18V6M6 6a12 12 0 0 1 12 12"/></svg><span>Porte</span></button><button class="tb" data-cat="finestre" title="Finestre: si apre a destra il pannello con i tipi"><svg viewBox="0 0 24 24"><path d="M3 8h4M17 8h4M3 16h4M17 16h4" stroke-width="2.2"/><path d="M7 8v8M17 8v8M7 11h10M7 13h10"/></svg><span>Finestre</span></button><button class="tb" data-cat="scale" title="Scale e ascensore: si apre a destra il pannello con i tipi"><svg viewBox="0 0 24 24"><path d="M4 20h4v-4h4v-4h4V8h4V4"/><path d="M4 20V16M8 16v-4M12 12V8M16 8V4" stroke-width="1"/></svg><span>Scala</span></button><div class="tg" data-g="quota"><button class="tb" data-fly="quota" data-auto="1" title="Quote: quota libera o diagonale"><svg viewBox="0 0 24 24"><path d="M4 7v10M20 7v10M4 12h16M4 12l3-2.5M4 12l3 2.5M20 12l-3-2.5M20 12l-3 2.5"/></svg><span>Quota</span><i class="car"></i></button><div class="tfly"><button class="tb" data-dim="1" title="Quota libera: tocca due fili e scrivi la misura"><svg viewBox="0 0 24 24"><path d="M4 7v10M20 7v10M4 12h16M4 12l3-2.5M4 12l3 2.5M20 12l-3-2.5M20 12l-3 2.5"/></svg><span>Quota</span></button><button class="tb" data-diag="1" title="Diagonale: tocca due spigoli di una stanza e scrivi la misura (fuori squadra, trilaterazione)"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1" stroke-width="1.3"/><path d="M5 18L19 6" stroke-dasharray="2.5 2"/><circle cx="5" cy="18" r="1.6"/><circle cx="19" cy="6" r="1.6"/></svg><span>Diagonale</span></button><button class="tb" data-mode="sez" title="Sezione: tocca due punti sulla pianta, la freccia dice da che parte si guarda"><svg viewBox="0 0 24 24"><path d="M3 15h18" stroke-dasharray="4 2 1 2"/><path d="M6 15V6M6 6l-2.5 3M6 6l2.5 3M18 15V6M18 6l-2.5 3M18 6l2.5 3"/></svg><span>Sezione</span></button></div></div><button class="tb" data-guide="1" title="Misura guidata: ti porta da un tratto da misurare al successivo, stanza per stanza"><svg viewBox="0 0 24 24"><path d="M3 17h12M3 17v-3M15 17v-3M7 17v-2M11 17v-2"/><path d="M14 7h7M18 4l3 3-3 3"/></svg><span>Prossima</span></button><div class="tg" data-g="note"><button class="tb" data-fly="note" data-auto="1"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M8 11h8M8 15h5"/></svg><span>Note</span><i class="car"></i></button><div class="tfly"><button class="tb" data-mode="ink" title="Scrivi o disegna a mano libera con la penna (due dita: zoom e spostamento)"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/><path d="M3 21c3-1 5 1 8 0" stroke-width="1.3"/></svg><span>A mano</span></button><button class="tb" data-mode="text" title="Nota scritta con la tastiera"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg><span>Testo</span></button><button class="tb" data-mode="gomma" title="Passa sopra ai tratti a mano per cancellarli"><svg viewBox="0 0 24 24"><path d="M8 20h12"/><path d="M5 15l9-9 5 5-8 8H8z"/><path d="M10 10l5 5"/></svg><span>Gomma</span></button></div></div><div class="tg" data-g="disegno"><button class="tb" data-fly="disegno" data-auto="1"><svg viewBox="0 0 24 24"><path d="M3 21l7-7"/><path d="M14 3l7 7-9 9-3-1-1-3z"/><path d="M3 9h6M6 6v6" stroke-width="1.4"/></svg><span>Disegno</span><i class="car"></i></button><div class="tfly"><button class="tb" data-mode="linea" title="Linea dritta: si aggancia a spigoli, estremi e incroci; poi scrivi la lunghezza"><svg viewBox="0 0 24 24"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="1.8"/><circle cx="20" cy="4" r="1.8"/></svg><span>Linea</span></button><button class="tb" data-mode="costr" title="Linea di costruzione (proiezioni): tratteggiata, solo per agganciarsi, non va nello script"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20" stroke-dasharray="2.5 2"/></svg><span>Costruzione</span></button><button class="tb" data-mode="paral" title="Parallela a distanza: tocchi una linea, poi il lato dove va, e scrivi la distanza"><svg viewBox="0 0 24 24"><path d="M3 18h18M3 8h18" /><path d="M12 17v-8M10 11l2-2 2 2M10 15l2 2 2-2" stroke-width="1.4"/></svg><span>Parallela</span></button><button class="tb" data-mode="taglia" title="Taglia: tocchi il pezzo di linea da togliere, fra due incroci o fra un incrocio e la fine"><svg viewBox="0 0 24 24"><path d="M3 12h7M14 12h7" /><path d="M12 4v16" stroke-width="1.4"/><path d="M8 9l3 3-3 3" stroke-width="1.3"/></svg><span>Taglia</span></button><button class="tb" data-mode="estendi" title="Estendi: tocchi una linea vicino alla fine da allungare; arriva fino alla prima linea che incontra"><svg viewBox="0 0 24 24"><path d="M3 12h9" /><path d="M12 12h6" stroke-dasharray="2 2"/><path d="M20 4v16" stroke-width="1.4"/><path d="M15 9l3 3-3 3" stroke-width="1.3"/></svg><span>Estendi</span></button><button class="tb" data-csvis="1" title="Mostra o nascondi le linee di costruzione"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Vedi costr.</span></button></div></div><button class="tb" data-foto="1" title="Tocca dove ti trovi e scatta"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Foto</span></button><button class="tb" data-nord="1"><svg viewBox="0 0 24 24"><path d="M12 2l5 18-5-4-5 4z"/><path d="M12 2v14"/></svg><span>Nord</span></button><button class="tb" data-bg="1" title="Planimetria di sfondo da ricalcare (JPEG)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6"/></svg><span>Sfondo</span></button></div>
         <div class="tcl"><button class="tb sm" id="bFit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg><span>Adatta</span></button><span class="tsep"></span>${tastoGrafica()}<button class="tb sm" data-cat="layer" title="Layer: accendi, spegni e blocca"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 16.5l9 5 9-5" stroke-width="1.4"/></svg><span>Layer</span></button><button class="tb sm" id="bFull">${ui.full ? '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg><span>Esci</span>' : '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Schermo</span>'}</button></div>
       </div>
-      <div id="cv"><svg id="svg"></svg>${tastoPiani()}${tastoZoom()}<div id="appan" hidden></div><div id="vrot"><button id="bRotL" title="Ruota la vista di 90° in senso antiorario"><svg viewBox="0 0 24 24"><path d="M9 4.5A8 8 0 1 0 19.5 9"/><path d="M9 1.5v4.2h4.2" transform="rotate(-15 9 4.5)"/></svg></button><button id="bRot0" title="Rotazione della vista: tocca per tornare a 0°">0°</button><button id="bRotR" title="Ruota la vista di 90° in senso orario"><svg viewBox="0 0 24 24"><path d="M15 4.5A8 8 0 1 1 4.5 9"/><path d="M15 1.5v4.2h-4.2" transform="rotate(15 15 4.5)"/></svg></button></div><button id="bPamb" title="Pannello dell'ambiente: acceso o spento"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button><div id="empty"></div><div id="inkcol" hidden>${INKC.map((c, i) => `<button data-inkc="${i}" title="${['Viola', 'Rosso', 'Nero'][i]}" aria-label="${['Viola', 'Rosso', 'Nero'][i]}"><i style="background:var(${c})"></i></button>`).join('')}</div></div>
+      <div id="cv"><svg id="svg"></svg>${tastoPiani()}${tastoZoom()}<div id="appan" hidden></div><div id="scbar" hidden></div><div id="vrot"><button id="bRotL" title="Ruota la vista di 90° in senso antiorario"><svg viewBox="0 0 24 24"><path d="M9 4.5A8 8 0 1 0 19.5 9"/><path d="M9 1.5v4.2h4.2" transform="rotate(-15 9 4.5)"/></svg></button><button id="bRot0" title="Rotazione della vista: tocca per tornare a 0°">0°</button><button id="bRotR" title="Ruota la vista di 90° in senso orario"><svg viewBox="0 0 24 24"><path d="M15 4.5A8 8 0 1 1 4.5 9"/><path d="M15 1.5v4.2h-4.2" transform="rotate(15 15 4.5)"/></svg></button></div><button id="bPamb" title="Pannello dell'ambiente: acceso o spento"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button><div id="empty"></div><div id="inkcol" hidden>${INKC.map((c, i) => `<button data-inkc="${i}" title="${['Viola', 'Rosso', 'Nero'][i]}" aria-label="${['Viola', 'Rosso', 'Nero'][i]}"><i style="background:var(${c})"></i></button>`).join('')}</div></div>
       <div id="fstrip"></div>
     </div><div id="sidecol"><button id="bCloseSide" class="sm" style="margin-bottom:6px;background:var(--card)">Chiudi pannello ✕</button><div class="card" id="side"></div><div class="card" id="msgs"></div></div></div>`;
     sizeCanvas(); bindCanvas(); if (!ui.fitted) { fit(); ui.fitted = true; }
@@ -2837,17 +2922,18 @@ const AP_ICO = {
   incassata:'<path d="M2 12h6M2 28h10M32 12h6M28 28h10" stroke-width="2.4"/><path d="M8 12v8h4v8M32 12v8h-4v8M8 12h24M12 22h16M12 25h16" stroke-width="1.1"/>',
   strombata:'<path d="M2 12h6M2 28h10M32 12h6M28 28h10" stroke-width="2.4"/><path d="M8 12l4 10v6M32 12l-4 10v6M8 12h24M12 22h16M12 25h16" stroke-width="1.1"/>'};
 const SC_ICO = {
+  'sc:comp':'<path d="M6 36V18h12v18zM18 18V6h16v12z"/><path d="M6 18V6h12v12M6 24h12M6 30h12M23 6v12M28 6v12"/><path d="M18 18L6 11M18 18L11 6" stroke-width="1.1"/>',
   'sc:dritta':'<rect x="13" y="4" width="14" height="32" rx="1"/><path d="M13 9h14M13 14h14M13 19h14M13 24h14M13 29h14"/><path d="M20 33V7M17 10l3-3 3 3" stroke-width="1.1"/>',
   'sc:L':'<path d="M6 6h12v16h16v12H6z"/><path d="M6 10h12M6 14h12M6 18h12M22 22v12M26 22v12M30 22v12"/><path d="M12 8v20h18M27 25l3 3-3 3" stroke-width="1.1"/>',
   'sc:U':'<rect x="6" y="5" width="28" height="30" rx="1"/><path d="M20 15v20M6 19h14M6 24h14M6 29h14M20 19h14M20 24h14M20 29h14M6 15h28"/><path d="M13 33V10h14v23" stroke-width="1.1"/>',
   'sc:asc':'<rect x="4" y="4" width="32" height="32" rx="1"/><rect x="13" y="13" width="14" height="14" fill="currentColor" fill-opacity=".18"/><path d="M15 15l10 10M25 15l-10 10" stroke-width="1"/><path d="M4 10h9M4 16h9M4 22h9M10 4v9M16 4v9M22 4v9M28 4v9M27 10h9M27 16h9M27 22h9" stroke-width="1"/><path d="M8.5 30V8.5h23V30" stroke-width="1.1"/>',
   'sc:lift':'<path d="M6 6h28v28H24v-3h7V9H9v22h7v3H6z" fill="currentColor" fill-opacity=".25"/><rect x="11" y="11" width="18" height="17"/><path d="M11 11l18 17M29 11L11 28M16 32.5h8" stroke-width="1"/>',
   'sc:chiocciola':'<circle cx="20" cy="20" r="15"/><circle cx="20" cy="20" r="2.5"/><path d="M20 5v12.5M30.6 9.4l-8.8 8.8M35 20H22.5M30.6 30.6l-8.8-8.8M20 35V22.5"/>'};
-const PAN = {layer:{t:'Layer'}, porte:{t:'Porte'}, finestre:{t:'Finestre'}, scale:{t:'Scale e ascensore', items:['sc:dritta', 'sc:L', 'sc:U', 'sc:chiocciola', 'sc:asc', 'sc:lift'],
-  hint:'Scegli il tipo, poi tocca dentro il vano e trascina; solleva per posarla. Tipo, verso e misure si cambiano dopo toccandola con «Seleziona».'}};
+const PAN = {layer:{t:'Layer'}, porte:{t:'Porte'}, finestre:{t:'Finestre'}, scale:{t:'Scale e ascensore', items:['sc:comp', 'sc:dritta', 'sc:L', 'sc:U', 'sc:chiocciola', 'sc:asc', 'sc:lift'],
+  hint:'«A elementi»: tira una rampa alla volta con la penna; tocca un pianerottolo e premi + per i gradini ad angolo. Gli altri tipi: tocca dentro il vano e trascina; solleva per posarla. Tipo, verso e misure si cambiano dopo toccandola con «Seleziona».'}};
 const panItems = cat => PAN[cat] && PAN[cat].items ? PAN[cat].items : Object.keys(AP_KIND).filter(k => AP_KIND[k].cat === cat);
 const panOn = k => k.startsWith('sc:') ? 'sc:' + ui.placeSc === k : ui.place === k;
-const AP_SHORT = {porta:'Battente', 'porta:2a':'Doppia anta', 'porta:am':'Anta e mezza', 'porta:sce':'Scorrevole esterna', 'porta:sco':'A scomparsa', 'porta:lib':'A libro', 'porta:strom':'Strombata', ingresso:'Ingresso', varco:'Varco', 'sc:dritta':'Dritta', 'sc:L':'A L', 'sc:U':'A U', 'sc:chiocciola':'A chiocciola', 'sc:asc':'Attorno all\'ascensore', 'sc:lift':'Ascensore',
+const AP_SHORT = {porta:'Battente', 'porta:2a':'Doppia anta', 'porta:am':'Anta e mezza', 'porta:sce':'Scorrevole esterna', 'porta:sco':'A scomparsa', 'porta:lib':'A libro', 'porta:strom':'Strombata', ingresso:'Ingresso', varco:'Varco', 'sc:comp':'A elementi', 'sc:dritta':'Dritta', 'sc:L':'A L', 'sc:U':'A U', 'sc:chiocciola':'A chiocciola', 'sc:asc':'Attorno all\'ascensore', 'sc:lift':'Ascensore',
   finestra:'Finestra', uscita:'Porta-finestra', incassata:'Incassata a scalino', strombata:'Incassata strombata'};
 const LY_EYE = on => `<svg viewBox="0 0 24 24">${on ? '<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.6C3.7 8.4 2 12 2 12s3.5 6.5 10 6.5c1.6 0 3-.4 4.2-1"/>'}</svg>`;
 const LY_LK = on => `<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${on ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.5-2'}"/></svg>`;
@@ -2864,7 +2950,7 @@ function apPanHtml(cat) {
     <div class="aphint">${PAN[cat].hint || 'Scegli il tipo, poi appoggia la penna sul muro e trascina. Il pannello resta aperto: puoi posarne altre.'}</div>`; }
 function updApPan() { const pan = $('#appan'); if (!pan) return; if (!PAN[ui.apCat]) { pan.hidden = true; pan.innerHTML = ''; } else { pan.hidden = false; pan.innerHTML = apPanHtml(ui.apCat); }
   document.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === ui.apCat)); }
-function updTools() {
+function updTools() { if (ui.placeSc !== 'comp') { ui.scO = null; ui.scT = null; } scBar();
   { const c = $('#inkcol'); if (c) { c.hidden = ui.mode !== 'ink'; c.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === (ui.inkc || 0))); } }
   updApPan();
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === ui.mode));
@@ -3216,6 +3302,7 @@ function draw() {
   if (!lOff('P')) (pl.pil || []).concat(ui.pilGhost || []).forEach(p => { const on = p === ui.pilGhost || (ui.sel && ui.sel.k === 'pil' && ui.sel.id === p.id) || inM('pil', p.id);
     s += `<polygon class="pil" points="${pilRing(p).map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' ')}" fill="${on ? 'var(--acc)' : 'var(--wP)'}" stroke="${on ? 'var(--acc)' : 'var(--wP)'}" stroke-width="1.2" stroke-linejoin="miter"/>`; });
   if (!lOff('S')) (pl.stairs || []).forEach(st => { s += stairSvg(st, (ui.sel && ui.sel.k === 's' && ui.sel.id === st.id) || inM('s', st.id), false); });
+  { const st = ui.placeSc === 'comp' && !ui.scGhost && scAperta(); if (st) { const T = ui.scT || {i:st.el.length - 1, g:false}; s += stairPrims(st).tr.filter(t => t.i === T.i && !!t.g === T.g && t.k < stP(st).n - 1).map(t => `<polygon points="${t.poly.map(q => SX(q[0]) + ',' + SY(q[1])).join(' ')}" fill="var(--acc)" fill-opacity=".16" pointer-events="none"/>`).join(''); } }
   if (ui.scGhost) s += stairSvg(ui.scGhost, false, true);
   // muri della selezione a finestra
   if (ui.sel && ui.sel.k === 'm') ui.sel.w.forEach(id => { const I = G.T.info.get(id); if (I) s += `<line x1="${X(I.a.x + (I.H ? 0 : I.o))}" y1="${Y(I.a.y + (I.H ? I.o : 0))}" x2="${X(I.b.x + (I.H ? 0 : I.o))}" y2="${Y(I.b.y + (I.H ? I.o : 0))}" stroke="var(--acc)" stroke-width="${Math.max(8, I.t * v.s)}" stroke-opacity="${selOp}" stroke-linecap="butt"/>`; });
@@ -3444,7 +3531,7 @@ function bindCanvas() {
     if (mano && e.pointerType === 'pen') { ptrs.clear(); pinch = pan = null; }   // il palmo già appoggiato non fa da secondo dito
     ptrs.set(e.pointerId, p);
     if (e.pointerType === 'pen') ui.penSeen = true;
-    if (ptrs.size === 2) { inclTap = null; inkS = null; if (lnS) lnStop(); lnS = null; lnLive(null); clearTimeout(inkT); gom = null; inkLive(null); win = null; winShow(null); stroke = null; pan = null; drag = null; boxTap = null; dimTap = null; dmDrag = null; if (apDrag) { apDrag = null; ui.ghost = null; draw(); } const [a, b] = [...ptrs.values()]; pinch = {d:Math.hypot(a[0] - b[0], a[1] - b[1]), s:ui.view.s, mx:(a[0] + b[0]) / 2, my:(a[1] + b[1]) / 2, wx:WX((a[0] + b[0]) / 2), wy:WY((a[1] + b[1]) / 2)}; const st = $('#stroke'); if (st) st.setAttribute('points', ''); return; }
+    if (ptrs.size === 2) { inclTap = null; inkS = null; if (lnS) lnStop(); lnS = null; lnLive(null); clearTimeout(inkT); gom = null; inkLive(null); win = null; winShow(null); stroke = null; pan = null; drag = null; boxTap = null; dimTap = null; dmDrag = null; if (apDrag) { apDrag = null; ui.ghost = null; draw(); } if (scDrag && scDrag.nuovo) { scDrag = null; ui.scGhost = ui.pilGhost = null; draw(); scBar(); } const [a, b] = [...ptrs.values()]; pinch = {d:Math.hypot(a[0] - b[0], a[1] - b[1]), s:ui.view.s, mx:(a[0] + b[0]) / 2, my:(a[1] + b[1]) / 2, wx:WX((a[0] + b[0]) / 2), wy:WY((a[1] + b[1]) / 2)}; const st = $('#stroke'); if (st) st.setAttribute('points', ''); return; }
     if (ptrs.size > 2) return;
     if (R.chiuso) { pan = {p, vx:ui.view.x, vy:ui.view.y, moved:false}; return; }   // chiuso: si guarda e si sposta
     if (ui.inl) { const hb = boxAt(p); if (hb) boxTap = {hb, p}; else pan = {p, vx:ui.view.x, vy:ui.view.y, moved:false}; return; }   // tastierino aperto: un'altra casella, oppure il foglio
@@ -3479,6 +3566,7 @@ function bindCanvas() {
     if (ui.place) { apDrag = {tipo:ui.place, l:num((AP_KIND[ui.place] || DEF_AP[ui.place] || {l:'0,80'}).l), moved:true}; ui.ghost = ghostAt(p, apDrag.tipo, apDrag.l, null); draw(); return; }
     if (ui.placeSc && ui.apCat === 'scale' && ptrs.size === 1) { const hb = boxAt(p); if (hb) { boxTap = {hb, p}; if (e.pointerType !== 'mouse') e.preventDefault(); return; } }   // pannello aperto: le caselle si toccano lo stesso
     if (ui.placeSc === 'pil') { scDrag = {nuovo:true, pil:true}; ui.pilGhost = newPil(WX(p[0]), WY(p[1])); draw(); return; }
+    if (ui.placeSc === 'comp') { if (ui.penSeen && e.pointerType === 'touch') { pan = {p, vx:ui.view.x, vy:ui.view.y, moved:false}; return; } scDrag = {nuovo:true, comp:true, p0:p}; return; }
     if (ui.placeSc) { scDrag = {nuovo:true}; ui.scGhost = newStair(TIPI_SC[ui.placeSc] ? ui.placeSc : 'dritta', WX(p[0]), WY(p[1])); draw(); return; }
     if (ui.mode !== 'draw' && ptrs.size === 1) { const q = dimAt(p); if (q) { dmDrag = {d:q.d, p0:p, o0:q.d.o, moved:false}; return; } }
     // modifica dei gradini: pallini sulle alzate (estremi e centro); dentro la scala il resto non la sposta
@@ -3513,6 +3601,7 @@ function bindCanvas() {
       if (!edDrag.moved) { pushUndo(); edDrag.moved = true; ui.stK = edDrag.k; } edMove(edDrag, p); draw(); return; }
     if (scDrag) {
       if (scDrag.nuovo && scDrag.pil) { ui.pilGhost = newPil(WX(p[0]), WY(p[1])); draw(); return; }
+      if (scDrag.comp) { ui.scGhost = Math.hypot(p[0] - scDrag.p0[0], p[1] - scDrag.p0[1]) < 14 ? null : scTratto([WX(scDrag.p0[0]), WY(scDrag.p0[1])], [WX(p[0]), WY(p[1])]); draw(); scBar(); return; }
       if (scDrag.nuovo) { ui.scGhost = newStair(TIPI_SC[ui.placeSc] ? ui.placeSc : 'dritta', WX(p[0]), WY(p[1])); draw(); return; }
       const dx = p[0] - scDrag.p0[0], dy = p[1] - scDrag.p0[1];
       if (!scDrag.moved && Math.hypot(dx, dy) > 6) { pushUndo(); scDrag.moved = true; }
@@ -3549,6 +3638,7 @@ function bindCanvas() {
       if (d.pil) { if (d.nuovo) { const q = ui.pilGhost; ui.pilGhost = null; ui.placeSc = false; updTools(); if (!q) return; pushUndo(); undemo(); snapStair(q); anchorStair(pl, q); (pl.pil = pl.pil || []).push(q); ui.sel = {k:'pil', id:q.id}; update(true); renderSide(); toast('Pilastro posato. Nel pannello scegli forma e misure; i pallini arancioni sono le distanze dai muri.'); return; }
         if (!d.moved) { ui.sel = {k:'pil', id:d.st.id}; draw(); renderSide(); return; }
         snapStair(d.st); anchorStair(pl, d.st, false); undemo(); update(true); return; }
+      if (d.comp) { const g = ui.scGhost; ui.scGhost = null; if (g) scPosa(g); else scTocca([WX(p[0]), WY(p[1])]); return; }
       if (d.nuovo) { const st = ui.scGhost; ui.scGhost = null; if (ui.apCat !== 'scale') ui.placeSc = false; updTools(); if (!st) return; pushUndo(); undemo(); snapStair(st); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); update(true); toast(st.tipo === 'lift' ? 'Ascensore posato. Con «Seleziona» toccalo per le misure del vano e per girare la porta.' : 'Scala posata. Con «Seleziona» toccala per tipo, verso e misure.'); return; }
       if (!d.moved) { ui.sel = {k:'s', id:d.st.id}; draw(); renderSide(); return; }
       pl.walls.forEach(w => (w.ap || []).forEach(ap => { if (ap.sc === d.st.id && pl.cuore) pl.cuore.par = pl.cuore.par.filter(p => p.a.ap !== ap.cu && p.b.ap !== ap.cu); else if (ap.sc === d.st.id && ap.pos) { delete ap.pos; ap.dp = true; } }));
@@ -3960,8 +4050,18 @@ function sezScale(c, plans) {
       const z0 = sale ? me.zf : (dn ? dn.zf : me.zf - n * a), top = sale ? (up ? up.zf : me.zf + n * a) : me.zf; flights.push({Pr, n, pp, z0, ra:(top - z0) / n, sup, zcl:inf ? inf.zc : me.zf - me.sol}); };
     if (dir === 'sale' || dir === 'inter') volo(st, true);
     if (dir === 'scende') volo(st, false);
-    if (dir === 'inter') volo(Object.assign({}, st, {n:st.nA || st.n, a:st.aA || st.a, n1:st.n1A || st.n1, na:st.naA || ''}), false, flights[0] && flights[0].Pr.bb0);
-    flights.forEach(f => { const rs = f.Pr.ris || [], cross = rs.map(r => { const a = r.a, b = r.b, d = b[H ? 1 : 0] - a[H ? 1 : 0];
+    if (dir === 'inter') volo(Object.assign({}, st, {n:st.nA || st.n, a:st.aA || st.a, n1:st.n1A || st.n1, na:st.naA || '', H:st.HA || st.H}), false, flights[0] && flights[0].Pr.bb0);
+    flights.forEach(f => {
+      // a elementi: ogni gradino (anche ad angolo) e ogni pianerottolo è un poligono alla sua altezza, basta tagliarli uno per uno
+      if (f.Pr.tr) { const buco = (a, b) => { if (f.sup) buchi.push({p:f.sup, t0:Math.min(a, b), t1:Math.max(a, b)}); }, gr = [];
+        f.Pr.tr.forEach(t => { const z = f.z0 + (t.k + 1) * f.ra, iv = []; sezScan([t.poly.concat([t.poly[0]])], pv, ax, (a, b) => { const c = clip(a, b); if (c[1] - c[0] > 1e-6) iv.push(c); });
+          if (!iv.length) { const q = t.poly.map(o => o[pe]), c = clip(Math.min(...t.poly.map(o => o[ax])), Math.max(...t.poly.map(o => o[ax]))), di = bey(Math.min(...q), Math.max(...q)); if (di == null || c[1] - c[0] < 1e-6) return;
+            const t0 = tOf(c[0]), t1 = tOf(c[1]); oltre.push({k:'s', di, poly:[[t0, z - SEZ_TH], [t1, z - SEZ_TH], [t1, z], [t0, z]]}); return; }
+          iv.forEach(c => { if (z >= f.zcl - SEZ_TESTA) buco(tOf(c[0]), tOf(c[1])); const g = gr[gr.length - 1], l = g && g[g.length - 1], s = l && l.k === t.k - 1 ? Math.abs(l.c[1] - c[0]) < 1e-4 ? 1 : Math.abs(l.c[0] - c[1]) < 1e-4 ? -1 : 0 : 0;
+            if (s && (g.length === 1 || g.s === s)) { g.s = s; g.push({k:t.k, z, c}); } else gr.push([{k:t.k, z, c}]); }); });
+        gr.forEach(g => { const top = g.flatMap(({z, c}) => { const [a, b] = g.s === -1 ? [c[1], c[0]] : c; return g.length > 1 ? [[a, z - f.ra], [a, z], [b, z]] : [[a, z], [b, z]]; }); pezzi.push(top.concat(top.slice().reverse().map(([x, z]) => [x, z - SEZ_TH])).map(([x, z]) => [tOf(x), z])); });
+        return; }
+      const rs = f.Pr.ris || [], cross = rs.map(r => { const a = r.a, b = r.b, d = b[H ? 1 : 0] - a[H ? 1 : 0];
         if (Math.abs(d) < 1e-6) return null;   // alzata parallela alla linea
         const t = (pv - a[H ? 1 : 0]) / d; return t >= 0 && t <= 1 ? a[ax] + t * (b[ax] - a[ax]) : null; });
       // gradini oltre la linea (visti di lato o di testa): una lastra per ogni gradino
@@ -4695,6 +4795,7 @@ function renderSide() {
       <p class="hint">Trascinalo con «Seleziona» per spostarlo: si accosta ai muri attorno. Le pareti del vano vanno nello script sul layer dei muri perimetrali; cabina, croce e porta sul layer dei tramezzi.</p>`;
     renderMsgs(); return;
   }
+  if (sc && sc.tipo === 'comp') { scPannello(sc, el); renderMsgs(); return; }
   if (sc) {
     const ch = sc.tipo === 'chiocciola', I = (f, lab, dec = true) => inp(f, sc[f], lab, '', dec, 'data-st'), up = sc.dir !== 'scende', LU = sc.tipo === 'L' || sc.tipo === 'U';
     const IA = (f, lab, dec = true) => inp(f, sc[f] || sc[f.slice(0, -1)], lab, '', dec, 'data-st');
@@ -5123,7 +5224,7 @@ function selLayerCheck() { const sl = ui.sel; if (!sl) return; const pl = piano(
   else if (sl.k === 'm') ok = false; else if (sl.k === 'nord') ok = lUse('O'); else if (sl.k === 'bg') ok = lUse('B');
   if (!ok) { ui.sel = null; ui.selAp = null; ui.stEd = null; } }
 function panClose() { ui.alli = null; if (ui.apCat === 'scale') ui.placeSc = false; else if (ui.place && AP_KIND[ui.place]) ui.place = null; ui.apCat = null; }
-function panToast() { if (ui.placeSc === 'pil') return; if (ui.placeSc) toast((ui.placeSc === 'lift' ? 'Ascensore' : 'Scala ' + (TIPI_SC[ui.placeSc] || '').toLowerCase()) + ': tocca dentro il vano e trascina; solleva per posarla. Nel pannello a destra scegli un altro tipo.');
+function panToast() { if (ui.placeSc === 'pil') return; if (ui.placeSc === 'comp') { toast('Tira la prima rampa con la penna: i gradini nascono mentre allunghi.'); return; } if (ui.placeSc) toast((ui.placeSc === 'lift' ? 'Ascensore' : 'Scala ' + (TIPI_SC[ui.placeSc] || '').toLowerCase()) + ': tocca dentro il vano e trascina; solleva per posarla. Nel pannello a destra scegli un altro tipo.');
   else if (ui.place) toast(apLab(ui.place) + ': appoggia la penna sul muro e trascina; solleva per posarla.' + (AP_KIND[ui.place] && AP_KIND[ui.place].inc ? ' La parte larga va verso la stanza.' : '') + ' Nel pannello a destra scegli un altro tipo.'); }
 document.addEventListener('click', e => {
   // pannello Porte / Finestre / Scale
@@ -5142,6 +5243,10 @@ document.addEventListener('click', e => {
   if (e.target.closest('#appan #bAlli')) { if (ui.alli) { ui.alli = null; toast('Allineamento annullato.'); } else { ui.alli = {a:null}; toast('Tocca uno spigolo dei muri di questo piano, poi lo stesso spigolo sulla sagoma.'); } updApPan(); draw(); return; }
   if (e.target.closest('#appan [data-apx]')) { panClose(); ui.ghost = null; ui.scGhost = null; updTools(); draw(); return; }
   const pk = e.target.closest('#appan [data-ap]'); if (pk) { panPick(pk.dataset.ap); (ui.apLast = ui.apLast || {})[ui.apCat] = pk.dataset.ap; ui.ghost = null; updTools(); draw(); panToast(); return; }
+  const sb = e.target.closest('#scbar [data-scb]'); if (sb) { const st = scAperta(), k = sb.dataset.scb; if (!st) return; const T = ui.scT && st.el[ui.scT.i] ? ui.scT : {i:st.el.length - 1, g:false};
+    if (k === '+' || k === '-') scPiu(st, T.i, T.g, k === '+' ? 1 : -1); else if (k === 'x') scTogli(st);
+    else { if (ui.apCat === 'scale') panClose(); ui.placeSc = false; ui.mode = 'select'; updTools(); ui.sel = k === 'm' ? {k:'s', id:st.id} : null; draw(); renderSide(); } return; }
+  if (e.target.closest('#scbar')) return;
   if (e.target.closest('#appan')) return;
   // un altro strumento della barra chiude il pannello
   if (ui.apCat && ui.apCat !== 'layer' && e.target.closest('.tmain')) { panClose(); updApPan(); }
@@ -5261,6 +5366,9 @@ document.addEventListener('click', e => {
   if (id === 'bZoom') { const z = $('#zpan'); z.hidden = !z.hidden; zoomSync(); return; }
   if (ui.sel && ui.sel.k === 'pil' && e.target.id === 'bDelPil') { pushUndo(); undemo(); pl.pil = pl.pil.filter(x => x.id !== ui.sel.id); ui.sel = null; update(true); renderSide(); return; }
   const scs = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id);
+  if (scs && scs.tipo === 'comp') { const q = e.target.closest('[data-scp]'); if (q) { const [i, g, d] = q.dataset.scp.split(':').map(Number); scPiu(scs, i, !!g, d); renderSide(); return; }
+    if (id === 'bScTog') { scTogli(scs); renderSide(); return; }
+    if (id === 'bScAgg') { closeInline(true); panClose(); ui.placeSc = 'comp'; ui.scO = scs.id; ui.scT = null; ui.stEd = null; ui.sel = null; draw(); renderSide(); updTools(); return; } }
   if (scs) {
     if (id === 'bDelS') { pushUndo(); pl.stairs = pl.stairs.filter(x => x !== scs); ui.sel = null; update(true); return; }
     if (id === 'bStEd') { if (stEdOn() === scs) { ui.stEd = null; ui.stK = null; } else { ui.stEd = scs.id; ui.stK = null; toast('Modifica gradini: trascina i pallini delle alzate, oppure toccane uno per scrivere le pedate.'); } draw(); renderSide(); return; }
@@ -5271,11 +5379,11 @@ document.addEventListener('click', e => {
       const up = scs.dir !== 'scende', vano = ui.copyVano !== false ? vanoWalls(pl, scs) : [];
       const last = up ? (id === 'bLinkAll' ? R.piani.length - 1 : R.cur + 1) : R.cur - 1;
       if (!R.piani[last] || last === R.cur) { toast(up ? 'Aggiungi prima il piano superiore (tasto del piano in basso a sinistra).' : 'Non c\'è un piano inferiore.'); return; }
-      const fl = f => ({n:f.n, a:f.a, n1:f.n1});
+      const fl = f => ({n:f.n, a:f.a, n1:f.n1, H:f.H || ''});
       pushUndo(true); let made = 0, nw = 0, prev = scs;
       const step = (ti, dir, vals) => { const tp = R.piani[ti]; let o = (tp.stairs || []).find(x => x.link === scs.link);
-        if (o) { if (dir === 'inter' && o.dir === 'scende') { Object.assign(o, {dir:'inter', nA:o.n, aA:o.a, n1A:o.n1, naA:o.na || ''}); made++; } return o; }
-        o = Object.assign({}, scs, {id:uid(), dir, anc:null, nA:'', aA:'', n1A:'', naA:''}, vals); { const o1 = orgOf(pl), o0 = orgOf(tp); o.x = r4(num(scs.x) + o1[0] - o0[0]); o.y = r4(num(scs.y) + o1[1] - o0[1]); } if (scs.ed) o.ed = JSON.parse(JSON.stringify(scs.ed)); made++;
+        if (o) { if (dir === 'inter' && o.dir === 'scende') { Object.assign(o, {dir:'inter', nA:o.n, aA:o.a, n1A:o.n1, naA:o.na || '', HA:o.H || ''}); made++; } return o; }
+        o = Object.assign({}, scs, {id:uid(), dir, anc:null, nA:'', aA:'', n1A:'', naA:'', HA:''}, vals); if (scs.el) o.el = JSON.parse(JSON.stringify(scs.el)); { const o1 = orgOf(pl), o0 = orgOf(tp); o.x = r4(num(scs.x) + o1[0] - o0[0]); o.y = r4(num(scs.y) + o1[1] - o0[1]); } if (scs.ed) o.ed = JSON.parse(JSON.stringify(scs.ed)); made++;
         if (tp.cuore) { nw += riportaScala(pl, ti, vano, o); return o; }
         if (vano.length) nw += copyWalls(pl, tp, vano);
         (tp.stairs = tp.stairs || []).push(o); anchorStair(tp, o); return o; };
@@ -5283,7 +5391,7 @@ document.addEventListener('click', e => {
       else for (let ti = R.cur + 1; ti <= last; ti++) {
         const top = ti === R.piani.length - 1 || ti === last && id === 'bLinkS';
         // il tratto che arriva qui è quello che parte dal piano sotto; il nuovo tratto che parte riprende quelle misure (piano tipo)
-        prev = step(ti, top ? 'scende' : 'inter', top ? fl(prev) : Object.assign(fl(prev), {nA:prev.n, aA:prev.a, n1A:prev.n1, naA:prev.na || ''}));
+        prev = step(ti, top ? 'scende' : 'inter', top ? fl(prev) : Object.assign(fl(prev), {nA:prev.n, aA:prev.a, n1A:prev.n1, naA:prev.na || '', HA:prev.H || ''}));
       }
       } catch (e) { console.error(e); daUndo(ui.undo.pop()); update(true); toast('Scala non riportata: con questi muri il calcolo non riesce. I piani sono rimasti com\'erano.'); return; }
       if (!made) ui.undo.pop(); if (pl.cuore) recompute(); save();
@@ -5300,7 +5408,7 @@ document.addEventListener('click', e => {
   if (id === 'bAddAp') { pushUndo(); w.ap.push({id:uid(), tipo:'finestra', d:'', l:'', h:'', dav:'', inv:false}); update(true); return; }
   const rm = e.target.closest('[data-rmap]'); if (rm && pl.cuore) return Scrivi.togliAp(rm.dataset.rmap); if (rm) { pushUndo(); w.ap = w.ap.filter(x => x.id !== rm.dataset.rmap); update(true); }
 });
-document.addEventListener('focusin', e => { if (e.target.dataset && (e.target.dataset.w || e.target.dataset.r || e.target.dataset.n || e.target.dataset.fac || e.target.dataset.faci || e.target.dataset.run || e.target.dataset.st || e.target.dataset.pi || e.target.dataset.sk || e.target.dataset.q)) pushUndo(); });
+document.addEventListener('focusin', e => { if (e.target.dataset && (e.target.dataset.w || e.target.dataset.r || e.target.dataset.n || e.target.dataset.fac || e.target.dataset.faci || e.target.dataset.run || e.target.dataset.st || e.target.dataset.sci || e.target.dataset.pi || e.target.dataset.sk || e.target.dataset.q)) pushUndo(); });
 document.addEventListener('input', e => {
   const t = e.target, pl = piano();
   if (t.id === 'iNord') { const a = num(t.value); if (isFinite(a)) { undemo(); R.nordAng = String(((a % 360) + 360) % 360).replace('.', ','); draw(); save(); } return; }
@@ -5321,12 +5429,13 @@ document.addEventListener('input', e => {
     const A = t.dataset.sk === 'pa' ? [pr.la[0] + u[0] * v, pr.la[1] + u[1] * v] : r.la, B = t.dataset.sk === 'pb' ? [pr.lb[0] + u[0] * v, pr.lb[1] + u[1] * v] : r.lb;
     ed[ui.stK] = [A[0], A[1], B[0], B[1]].map(r4); edSync(sc); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); }
   else if (t.dataset.pi) { const p = ui.sel && ui.sel.k === 'pil' && (pl.pil || []).find(x => x.id === ui.sel.id); if (!p) return; undemo(); p[t.dataset.pi] = t.value; update(false); if (t.dataset.re !== undefined) renderSide(); }
+  else if (t.dataset.sci) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id), [i, f] = t.dataset.sci.split(':'); if (!sc || !sc.el || !sc.el[i]) return; const com = JSON.parse(JSON.stringify(sc)); undemo(); sc.el[i][f] = t.value; delete sc.ed; scFermo(com, sc); anchorStair(pl, sc); linkedStairs(sc).forEach(o => { const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; scFermo(c, o); }); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); }
   else if (t.dataset.st) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id); if (!sc) return; undemo();
-    const f = t.dataset.st; sc[f] = t.type === 'checkbox' ? t.checked : t.value;
+    const f = t.dataset.st, com = sc.el && f === 'b' && JSON.parse(JSON.stringify(sc)); sc[f] = t.type === 'checkbox' ? t.checked : t.value; if (com) { scFermo(com, sc); anchorStair(pl, sc); }
     if (f === 'tipo' && sc.ed && Object.keys(sc.ed).length) { delete sc.ed; edSync(sc); ui.stEd = null; ui.stK = null; toast('Cambiato il tipo: i gradini ritoccati sono tornati alla forma automatica (Annulla per riaverli).'); }
     if (SC_SYNC.includes(f)) linkedStairs(sc).forEach(o => { o[f] = sc[f]; });
     const on = di => (R.piani[R.cur + di] && (R.piani[R.cur + di].stairs || []).find(o => o.link === sc.link)) || null;
-    if (['n', 'a', 'n1', 'na'].includes(f)) {   // un tratto: parte da un piano e arriva a quello sopra
+    if (['n', 'a', 'n1', 'na', 'H'].includes(f)) {   // un tratto: parte da un piano e arriva a quello sopra
       if (sc.dir === 'scende') { const d = on(-1); if (d) d[f] = sc[f]; }
       else { const u = on(1); if (u) { if (u.dir === 'inter') u[f + 'A'] = sc[f]; else if (u.dir === 'scende') u[f] = sc[f]; } } }
     if (['nA', 'aA', 'n1A', 'naA'].includes(f)) { const d = on(-1); if (d) d[f.slice(0, -1)] = sc[f]; }
