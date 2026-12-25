@@ -3,6 +3,7 @@
   "aperto": true,
   "titolo": "Scale e Xre",
   "tipi": [
+   "A Xi",
    "Dritta",
    "A L",
    "A U",
@@ -10,15 +11,14 @@
    "Attorno all'Xre",
    "AXe"
   ],
-  "scelto": "dritta",
+  "scelto": "comp",
   "on": true
  },
  "posate": {
   "tipi": [
    "dritta",
    "L",
-   "U",
-   "Xola"
+   "U"
   ],
   "aperto": true,
   "scelto": "Xola"
