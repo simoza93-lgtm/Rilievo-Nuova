@@ -34,7 +34,7 @@ if (pt==='mouse') {
  await p.click('[data-gowall]'); r.gowall=await st(); q=await scr(fc); await tap(q.x,q.y);
  await p.click('[data-rmsel]'); const n1=await p.evaluate(()=>piano().walls.reduce((a,w)=>a+(w.ap||[]).length,0)); r.del=[n0,n1, await st()];
  // rettangolo ancora funzionante
- await p.$eval('[data-win]', b=>b.click()); await tap(R[0]+1100,R[1]+650); await tap(R[0]+15,R[1]+15); r.rett=await p.evaluate(()=>ui.sel&&ui.sel.k);
+ await p.$eval('[data-win]', b=>b.click()); await tap(R[0]+1100,R[1]+620); await tap(R[0]+15,R[1]+15); r.rett=await p.evaluate(()=>ui.sel&&ui.sel.k);
 }
 out[pt]=r; await p.close(); }
 console.log(JSON.stringify(out,null,0)); console.log('errors',errs); await b.close();})();

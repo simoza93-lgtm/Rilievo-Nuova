@@ -5,7 +5,7 @@ const OUT = path.join(__dirname, 'out'); fs.mkdirSync(OUT, {recursive: true});
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({viewport:{width:1280, height:854}, acceptDownloads:true, colorScheme:'dark'}); const p = await ctx.newPage();
-  const errs = [], giu = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => { if (d.type() === 'beforeunload') d.accept(); else { console.log('  domanda:', d.message().split('\n')[0]); d.accept(); } }); p.on('download', d => giu.push(d.suggestedFilename().replace(/\d{4}-\d\d-\d\d/, 'DATA')));
+  const errs = [], giu = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => { if (d.type() === 'beforeunload') d.accept(); else { console.log('  domanda:', d.message().split('\n')[0]); d.accept(); } }); p.on('download', d => giu.push(d.suggestedFilename().replace(/\d{4}-\d\d-\d\d(_\d\d-\d\d)?/, 'DATA')));
   await p.goto(process.argv[2] || APP); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(400);
   const dove = () => p.evaluate(() => tab + ' | indietro: ' + (document.querySelector('#bBack').hidden ? '-' : document.querySelector('#bBack').textContent) + ' | tasti in alto: ' + [...document.querySelectorAll('header button')].filter(x => x.offsetParent).map(x => x.textContent).join(',') + ' | rilievi salvati: ' + arcIndex().length);
   const tocca = async s => { if (s === '#bBack' && await p.evaluate(() => ui.full)) s = '#bFull'; await p.click(s); await p.waitForTimeout(300); };
@@ -44,9 +44,11 @@ const { chromium } = require('playwright');
   // nuovo da DXF: resta lo stesso rilievo
   const dxf = ['0', 'SECTION', '2', 'ENTITIES']; [[0, 0, 6, 0], [6, 0, 6, 4], [6, 4, 0, 4], [0, 4, 0, 0], [0.3, 0.3, 5.7, 0.3], [5.7, 0.3, 5.7, 3.7], [5.7, 3.7, 0.3, 3.7], [0.3, 3.7, 0.3, 0.3]].forEach(s => dxf.push('0', 'LINE', '8', 'MURI', '10', String(s[0]), '20', String(s[1]), '11', String(s[2]), '21', String(s[3]))); dxf.push('0', 'ENDSEC', '0', 'EOF');
   const file = path.join(OUT, 'home.dxf'); fs.writeFileSync(file, dxf.join('\n'));
+  if (!Object.keys(await p.evaluate(() => Scrivi.BLOCCHI)).some(k => k.includes('#bDxf'))) {   // finché «Importa DXF» è chiuso si salta
   await tocca('#bNew'); await p.fill('input[data-s="nome"]', 'Da disegno'); const [sc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#bDxf')]); await sc.setFiles(file); await p.waitForTimeout(500); await tocca('#dxAv'); await p.waitForTimeout(400);
   console.log('dxf, tasti:', await p.evaluate(() => [...document.querySelectorAll('#dDxf .btns button')].map(x => x.textContent).join(', ')));
   await tocca('#dxCrea'); console.log('dxf nel rilievo nuovo:', await dove(), '|', await p.evaluate(() => R.nome + ', muri ' + piano().walls.length + ', piani ' + R.piani.length)); await tocca('#bBack'); await tocca('#bBack'); console.log('menu:', await dove());
+  } else console.log('dxf: chiuso');
   // nuovo dalla foto della planimetria
   await tocca('#bNew'); const [sc2] = await Promise.all([p.waitForEvent('filechooser'), p.click('button[data-nfoto="fBgGal"]')]); await sc2.setFiles(path.join(__dirname, '..', 'icons', 'icon-512.png')); await p.waitForTimeout(900); await p.waitForFunction(() => piano().bg, null, {timeout:8000}).catch(() => {});   // l'immagine può metterci di più quando il computer è carico
   console.log('foto planimetria:', await dove(), '| sfondo:', await p.evaluate(() => !!piano().bg)); await tocca('#bBack'); await tocca('#bBack'); console.log('menu:', await dove()); await scatto('4-menu-pieno');
@@ -55,6 +57,6 @@ const { chromium } = require('playwright');
   const colori = () => p.evaluate(() => tab + ' ' + (document.documentElement.dataset.tema || 'come il tablet') + ' ' + getComputedStyle(document.body).backgroundColor);
   console.log(await colori()); await p.waitForTimeout(600); await p.reload(); await p.waitForTimeout(500); console.log('riavvio:', await colori(), '|', await dove());
   await tocca('[data-pag] >> nth=1'); console.log('limite in un altro rilievo: RAI 1/' + await p.evaluate(() => R.rai)); await tocca('button[data-pdis="0"]'); console.log(await colori());
-  await p.setViewportSize({width:854, height:1280}); await tocca('#bBack'); await p.waitForTimeout(300); await scatto('6-rilievo-verticale'); await tocca('#bBack'); await scatto('7-menu-verticale');
+  await p.evaluate(() => document.fullscreenElement && document.exitFullscreen()); await p.waitForTimeout(400); await p.setViewportSize({width:854, height:1280}); if (await p.evaluate(() => tab !== 'prj')) await tocca('#bBack'); await p.waitForTimeout(300); await scatto('6-rilievo-verticale'); await tocca('#bBack'); await scatto('7-menu-verticale');
   console.log('errors', errs); await b.close();
 })();
