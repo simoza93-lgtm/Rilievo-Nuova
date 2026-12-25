@@ -8,8 +8,8 @@ limiti 400 6
 tocco X, si chiude: true
 X tocco sulla lente, si chiude: true
 X intero sopra il tasto del piano: true
-chiuso {"s":65.9,"centro":[4.9,3.61],"aperto":false,"X":502}
-aperto {"s":65.9,"centro":[4.9,3.61],"aperto":true,"X":571}
+chiuso {"s":61,"centro":[4.9,3.61],"aperto":false,"X":502}
+aperto {"s":61,"centro":[4.9,3.61],"aperto":true,"X":552}
 in alto {"s":309.6,"centro":[4.9,3.61],"aperto":true,"X":939}
 in basso {"s":7.8,"centro":[4.9,3.61],"aperto":true,"X":61}
 limiti 400 6

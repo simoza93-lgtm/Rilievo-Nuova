@@ -1,5 +1,5 @@
 righe della scheda: {"righe":101,"dopo":101,"pagineInPiu":true,"tutteNelFoglio":true}
-file: Casa_di_prova_Xto_DATA.zip | Xti: 1
+file: Casa_di_prova_DATA.zip | Xti: 1
 dentro: scheda.pdf ; script-X/Casa_di_prova_Piano_terra_v1.scr ; script-X/Casa_di_prova_Piano_primo_v1.scr ; foto/piano-terra_senza-Xe_01.jpg ; foto/piano-terra_senza-Xe_02.jpg ; foto/piano-primo_senza-Xe_01.jpg ; foto/Xlie.csv ; sfondi/Piano_terra_CODICE.jpg ; dati/X.json ; dati/foto.json ; dati/sfondi.json
 pdf: %PDF-1.4 pagine >= 6: true
 script con muri: true
@@ -18,6 +18,6 @@ zip Xo: X 0
   Xella: AXne: | - Piano terra: ci sono misure che non X (vedi CXi). | Creare il Xto lo stesso?
 senza foto: scheda.pdf ; script-X/Senza_foto_Piano_terra_v1.scr ; dati/X.json ; dati/foto.json ; dati/sfondi.json
   Xella: AXne: | - Piano terra: ci sono misure che non X (vedi CXi). | Creare il Xto lo stesso?
-  Xella: PXo Xto, ma INCOMPLETO: | - la scheda PDF non è stata creata (prova): usa il Xo «Scheda PDF»
+  Xella: Salvato in DX: Senza_foto_DATA.zip | Ma è INCOMPLETO: | - la scheda PDF non è stata creata (prova): usa il Xe «Scheda PDF»
 senza scheda: script-X/Senza_foto_Piano_terra_v2.scr ; dati/X.json ; dati/foto.json ; dati/sfondi.json | da Xre true
 errors []

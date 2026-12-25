@@ -19,7 +19,7 @@ const { chromium } = require('playwright');
   console.log('prima di confermare:', await stato());
   await p.fill('#posVia', 'Via di Prova 7, 00000 Paese'); await tocca('#dScelta button[data-posok]'); console.log('confermato:', await stato(), '| casella:', await p.inputValue('input[data-s="indirizzo"]'));
   await tocca('#bBack'); console.log('menu, il rilievo resta:', await p.evaluate(() => arcIndex().length + ' ' + arcIndex()[0].indirizzo));
-  await tocca('.rcard[data-apri]'); console.log('pagina:', await stato()); await p.screenshot({path:path.join(OUT, 'posizione.png')});
+  await tocca('[data-pag]'); console.log('pagina:', await stato()); await p.screenshot({path:path.join(OUT, 'posizione.png')});
   await tocca('.luogo'); console.log('maps:', await p.evaluate(() => window.__aperti.pop()));
   // senza internet: il punto si salva lo stesso, l'indirizzo non si tocca
   servizio = 'giu'; await p.evaluate(() => { window.__geo.acc = 800; }); await tocca('button[data-pos]');
