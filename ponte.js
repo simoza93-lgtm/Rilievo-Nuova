@@ -57,9 +57,11 @@ const Ponte = (() => {
     pl.nodes = P.map((p, i) => ({id: ids[i] = ids[i] || uid(), x: r4(p[0]), y: r4(p[1])}));
     pl.walls = M.W.map((w, k) => { const x = diK[k], d = u[M.run[k]].d + w.off; Object.assign(x, {a: ids[giro[k][0]], b: ids[giro[k][1]], cid: w.id, filo: '', mis: '', rif: 'int', cs: w.th, ap: []});
       delete x.obl; delete x.ca; if (w.o) x.obl = true; else x.ca = r4(w.H ? -d - pl.cuo[1] : d - pl.cuo[0]); return x; });
-    // un muro reso obliquo o dritto può essere letto nell'altro verso: nicchia, risega e faccia delle parziali si girano con lui (portata su un altro muro no: l'ha già deciso posa)
+    // un muro reso obliquo o dritto può essere letto nell'altro verso: nicchia, risega, anta, cerniera e faccia delle parziali si girano con lui (portata su un altro muro no: l'ha già deciso posa)
     veri(st).forEach(o => { const v = versi.get(o.id), w = pl.walls[o.k], a = vecchieAp.get(o.id); if (!v || !w || (w !== v.w && !nuovo.has(o.k))) return; const q = assi(pl, w);
-      if (C.dot(q.n, v.n) < 0) { if (a.lw) a.lw = -a.lw; st.par.forEach(p => [p.a, p.b].forEach(r => { if (r.ap === o.id && r.s) r.s = -r.s; })); }
+      const g = G && (G.ops || []).find(z => z.ap === a), f = g && g.sides.filter(c => c === -1).length;   // con l'esterno da una parte sola il verso dell'anta lo decide quello, non il muro
+      if (C.dot(q.n, v.n) < 0) { if (a.lw) a.lw = -a.lw; if (g && f !== 1) { if (a.tipo === 'porta') a.vx = !a.vx; else if (a.tipo === 'uscita' || a.tipo === 'ingresso') a.inv = !a.inv; } st.par.forEach(p => [p.a, p.b].forEach(r => { if (r.ap === o.id && r.s) r.s = -r.s; })); }
+      if (C.dot(q.u, v.u) < 0 && a.tipo === 'porta') a.cx = !a.cx;
       if (C.dot(q.u, v.u) < 0 && a.inc && risMis(a)) a.ris = fN(r4(num(a.l2) - num(a.l) - num(a.ris))); });
     base(pl); scritte(pl, vecchieAp);
     // porte e finestre: la posizione è quella del cuore, tutto il resto (tipo, verso, altezze) resta dell'app
