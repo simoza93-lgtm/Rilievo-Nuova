@@ -1805,11 +1805,11 @@ const ASC_PS = {ing:'Verso l\'ingresso', fondo:'Verso il fondo', r1:'Verso la pr
 const H_TAGLIO = 1.40;   // piano di taglio della pianta: oltre si disegna tratteggiato
 const SC_SYNC = ['tipo', 'rot', 'mano', 'b', 'b2', 'b3', 'b4', 'p', 'pian', 'pianL', 'g', 'pPon', 'pP', 'pPL', 'pAon', 'pA', 'pAL', 'D', 'ang', 'comune', 'nr', 'ax', 'ay', 'as', 'pw', 'ps', 'el'];   // forma comune a tutti i piani; alzate e alzata sono di ogni tratto
 const SC_DIR = {sale:'Sale (partenza)', inter:'Sale e scende (piano intermedio)', scende:'Scende (arrivo)'};
-/* ---- scala a elementi: st.el = [{m: alzate, L: lunghezza misurata, g: svolta (su dritto, dx, sx, Udx, Usx), w: gradini nell'angolo (1 = pianerottolo), D: profondità, z: distanza tra le rampe}];
+/* ---- scala a elementi: st.el = [{m: alzate, L: lunghezza misurata, b: larghezza se diversa dalla prima, g: svolta (su dritto, dx, sx, Udx, Usx), w: gradini nell'angolo (1 = pianerottolo), D: profondità, z: distanza tra le rampe}];
    st.H = altezza totale. La prima rampa sale verso l'alto del disegno (poi st.rot); g, w, D e z dicono come si arriva alla rampa da quella prima ---- */
 const SC_G = {su:'dritto', dx:'a destra', sx:'a sinistra', Udx:'torna indietro a destra', Usx:'torna indietro a sinistra'}, SC_P = 0.27;
 function scMis(st, out) { const pos = (x, d) => num(x) > 0 ? num(x) : d;
-  const el = out.el = st.el.map(e => { const m = Math.max(1, Math.round(+e.m) || 1), z = num(e.z); return {m, b:out.b, p:m > 1 && num(e.L) > 0 ? num(e.L) / (m - 1) : SC_P, g:e.g, w:e.g === 'su' ? 1 : Math.max(1, +e.w || 1), D:pos(e.D, out.b), z:isFinite(z) && z >= 0 ? z : 0.10}; });
+  let b0 = out.b; const el = out.el = st.el.map(e => { const m = Math.max(1, Math.round(+e.m) || 1), z = num(e.z), b = pos(e.b, out.b), D0 = /^[ds]x$/.test(e.g) ? b : Math.max(b0, b); b0 = b; return {m, b, p:m > 1 && num(e.L) > 0 ? num(e.L) / (m - 1) : SC_P, g:e.g, w:e.g === 'su' ? 1 : Math.max(1, +e.w || 1), D:pos(e.D, D0), z:isFinite(z) && z >= 0 ? z : 0.10}; });
   out.n = el.reduce((t, e, i) => t + e.m + (i ? e.w - 1 : 0), 0); out.a = num(st.H) > 0 ? num(st.H) / out.n : out.a; out.p = Math.min(...el.filter(e => e.m > 1).map(e => e.p), 9); if (out.p === 9) out.p = SC_P;
   out.nRm = el.length; out.B = el.map(e => e.b); out.bMin = Math.min(...out.B); out.bLast = out.B[el.length - 1]; }
 const chPasso = D => Math.max(D / 4, D / 2 - 0.30);   // chiocciola: raggio della linea di passo, a 30 cm dal bordo
@@ -1944,7 +1944,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
         // giro esterno del pianerottolo, dal lato della rampa che arriva a quello della rampa che parte
         const giroE = dx ? [[t0, 0], [t0, D], [t1, D]] : [[t1, 0], [t1, D], [t0, D]]; if (giro) giroE.push([dx ? t1 : t0, 0]);
         out0.el.push({i, g:true});
-        if (e.g === 'su') { add(Q(0, 0), Q(D, 0), hL); add(Q(0, b0), Q(D, b0), hL); tr.push({k:k0 - 1, i, g:true, poly:[Q(0, 0), Q(D, 0), Q(D, b0), Q(0, b0)]}); O = Q(D, 0); }
+        if (e.g === 'su') { add(Q(0, 0), Q(D, 0), hL); add(Q(0, b0), Q(D, b0), hL); if (b < b0 - 1e-6) add(Q(D, b), Q(D, b0), hL); tr.push({k:k0 - 1, i, g:true, poly:[Q(0, 0), Q(D, 0), Q(D, b0), Q(0, b0)]}); O = Q(D, 0); }
         else {
           // raggi dallo spigolo interno: dividono l'angolo in parti uguali
           const ray = f => { const an = (dx ? Math.PI : 0) + (dx ? -1 : 1) * f * (giro ? Math.PI : Math.PI / 2), c = Math.cos(an), n = Math.sin(an);
@@ -2107,7 +2107,7 @@ function scPannello(sc, el) { const P = stP(sc), pl = piano(), up = sc.dir !== '
     <div class="grid">${inp('H', sc.H || '', 'Altezza totale (m)', '', true, 'data-st').replace('<input ', `<input placeholder="${f2(P.n * P.a)}" `)}${inp('b', sc.b, 'Larghezza rampe (m)', '', true, 'data-st')}</div>
     <div class="info" id="sInfo">${stInfo(sc)}</div>
     ${sc.el.map((e, i) => (i ? riga(i, true, `${scNome(sc, i, true)} <span class="mut">${SC_G[e.g]}</span>`) + `<div class="grid">${I(i, 'D', 'Profondità (m)', f2(P.el[i].D))}${e.g[0] === 'U' ? I(i, 'z', 'Distanza tra le rampe (m)', f2(P.el[i].z)) : ''}</div>` : '')
-      + riga(i, false, 'Rampa ' + (i + 1)) + (e.m > 1 ? `<div class="grid">${I(i, 'L', 'Lunghezza, dalla prima all\'ultima alzata (m)', f2((e.m - 1) * SC_P))}</div>` : '')).join('')}
+      + riga(i, false, 'Rampa ' + (i + 1)) + (i || e.m > 1 ? `<div class="grid">${e.m > 1 ? I(i, 'L', 'Lunghezza, dalla prima all\'ultima alzata (m)', f2((e.m - 1) * SC_P)) : ''}${i ? I(i, 'b', 'Larghezza, se diversa (m)', f2(P.b)) : ''}</div>` : '')).join('')}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button id="bScAgg">✎ Aggiungi rampe con la penna</button><button id="bScTog">Togli ultima</button><button id="bRotS">↻ Ruota 90°</button><button id="bStEd" class="${on ? 'pri' : ''}">${on ? '✓ Fine modifica' : 'Sposta gradini'}</button>${nEd ? `<button id="bStRstAll">Ripristina gradini (${nEd})</button>` : ''}</div>
     <div class="grid"><div><label class="l">In questo piano</label><select data-st="dir" data-re>${opt(SC_DIR, sc.dir)}</select></div></div>
     <label class="chk" style="margin:8px 0"><input type="checkbox" data-st="comune" ${sc.comune ? 'checked' : ''}> Scala comune (condominiale o di uso pubblico)</label>
@@ -3871,7 +3871,7 @@ function track(p, stroke) {
   [0, 1].forEach(ax => {
     const key = ax ? 'y' : 'x', o = 1 - ax; if (T.only != null && ax !== T.only) { T[key] = null; return; } let cur = T[key];
     if (cur) { const d = Math.abs(p[ax] - cur.v), va = Math.abs(ax ? vy : vx), vo = Math.abs(ax ? vx : vy), parte = Math.abs(cur.v - s0[ax]) < TRK.IN && va > 2 * vo;   // parte = si allontana dritto dal livello da cui è partito: un dente corto e veloce non va trattenuto
-      if (d > TRK.MAX || (d > TRK.OUT && (parte || now - cur.t > TRK.HOLD))) cur = T[key] = null; }
+      if (d > TRK.MAX || (d > TRK.OUT && (parte || ui.newType === 'S' && ui.mode === 'draw' || now - cur.t > TRK.HOLD))) cur = T[key] = null; }
     if (!cur) {
       let best = null, bd = TRK.IN;
       // muri attraversati: la penna si ferma sull'asse del muro
@@ -5464,7 +5464,7 @@ document.addEventListener('input', e => {
     const A = t.dataset.sk === 'pa' ? [pr.la[0] + u[0] * v, pr.la[1] + u[1] * v] : r.la, B = t.dataset.sk === 'pb' ? [pr.lb[0] + u[0] * v, pr.lb[1] + u[1] * v] : r.lb;
     ed[ui.stK] = [A[0], A[1], B[0], B[1]].map(r4); edSync(sc); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); }
   else if (t.dataset.pi) { const p = ui.sel && ui.sel.k === 'pil' && (pl.pil || []).find(x => x.id === ui.sel.id); if (!p) return; undemo(); p[t.dataset.pi] = t.value; update(false); if (t.dataset.re !== undefined) renderSide(); }
-  else if (t.dataset.sci) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id), [i, f] = t.dataset.sci.split(':'); if (!sc || !sc.el || !sc.el[i]) return; const com = JSON.parse(JSON.stringify(sc)); undemo(); sc.el[i][f] = t.value; delete sc.ed; scFermo(com, sc); anchorStair(pl, sc); linkedStairs(sc).forEach(o => { const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; scFermo(c, o); }); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); }
+  else if (t.dataset.sci) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id), [i, f] = t.dataset.sci.split(':'); if (!sc || !sc.el || !sc.el[i]) return; const com = JSON.parse(JSON.stringify(sc)), chC = f === 'b' && chCom(sc); undemo(); sc.el[i][f] = t.value; delete sc.ed; if (chC) { linkedStairs(sc).forEach(o => { o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; }); chAssetta(sc, chC); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); return; } scFermo(com, sc); anchorStair(pl, sc); linkedStairs(sc).forEach(o => { const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; scFermo(c, o); }); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); }
   else if (t.dataset.st) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id); if (!sc) return; undemo();
     const f = t.dataset.st, chC = (sc.el ? f === 'b' : sc.tipo === 'chiocciola' && ['D', 'ang', 'n', 'mano'].includes(f)) && chCom(sc); sc[f] = t.type === 'checkbox' ? t.checked : t.value;
     if (f === 'tipo' && sc.ed && Object.keys(sc.ed).length) { delete sc.ed; edSync(sc); ui.stEd = null; ui.stK = null; toast('Cambiato il tipo: i gradini ritoccati sono tornati alla forma automatica (Annulla per riaverli).'); }
