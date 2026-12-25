@@ -102,10 +102,10 @@
   "misureScritte": 0,
   "Xe": 3,
   "apList": [
-   "Xa d1,70 l1,20",
-   "porta d0,70 l0,90 cx0 vx1",
-   "uscita d1,20 l1,20",
-   "varco d2,20 l0,90"
+   "Xa d1,7 l1,2",
+   "porta d0,7 l0,9 cx0 vx1",
+   "uscita d1,2 l1,2",
+   "varco d2,2 l0,9"
   ],
   "scale": 0,
   "errori": [],
