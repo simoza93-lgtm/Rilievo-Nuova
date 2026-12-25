@@ -116,7 +116,8 @@ const Ponte = (() => {
       if (s[0] === 'q') suNodo(pl, o); }); }
   // l'aggancio dell'app (anc) si riscrive sul nodo del muro giusto; la parziale misurata dalla scala al muro ritrova il suo lato
   function agganci(pl) { lista(pl).forEach(([s, o]) => { const z = mossi.get(s); if (!z || (s[0] !== 's' && s[0] !== 'p')) return; const b = objBox(o), prima = o.anc || {}; o.anc = {};
-    z.forEach((c, j) => { if (!c || !(c.k >= 0)) return; const w = pl.walls[c.k], n = nd(pl, w.a), m = prima[c.ax] && prima[c.ax].m, i = c.ax === 'x' ? 0 : 1, a = o.anc[c.ax] = {n: n.id, e: c.e ? 'max' : 'min', d: r4(b[i + 2 * c.e] - n[c.ax])};
+    z.forEach((c, j) => { if (!c || !(c.k >= 0)) return; const mp = s[0] === 'p' && prima[c.ax]; if (mp && mp.m && nd(pl, mp.n)) { o.anc[c.ax] = mp; return; }   // pilastro misurato: resta agganciato al muro da cui è presa la distanza, che può non essere questo
+      const w = pl.walls[c.k], n = nd(pl, w.a), m = prima[c.ax] && prima[c.ax].m, i = c.ax === 'x' ? 0 : 1, a = o.anc[c.ax] = {n: n.id, e: c.e ? 'max' : 'min', d: r4(b[i + 2 * c.e] - n[c.ax])};
       if (!m) return; a.m = m; const y = z[1 - j], r = m.k && y && G.runs.find(r => (r.sg > 0 ? '+' : '-') === m.k[0] && r.walls.includes(pl.walls[y.k])); if (r) m.k = r.key; }); }); }
 
   /* ---- misure del cuore viste dall'app (sola lettura: si rifanno ogni volta) ---- */
