@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   await p.evaluate(() => { piano().rooms[0].dest = 'Terrazzo'; update(true); }); console.log('con terra', JSON.stringify(await stato()));
   console.log('muro e foglio vuoto', JSON.stringify(await p.evaluate(() => { const w = piano().walls.find(w => w.tipo === 'P'); ui.mode = 'select'; ui.sel = {k:'w', id:w.id}; draw(); const op = [...document.querySelectorAll('#svg line[stroke="var(--acc)"][stroke-opacity]')].map(e => e.getAttribute('stroke-opacity')); ui.sel = null; const r = R; R = blank(); R.id = 'vv'; render(); const txt = getComputedStyle(document.querySelector('#empty')).color; R = r; render(); return {op:[...new Set(op)], txt}; })));
   await p.screenshot({path:require('path').join(OUT, 'grafica.png')});
-  const sch = await p.evaluate(() => { const x = schedaPiante(); return {nuova:x.some(q => /gnr|gnp/.test(q.svg)), grid:x.some(q => /var\(--grid\)/.test(q.svg))}; });
+  const sch = await p.evaluate(async () => { const x = await schedaHTML(); return {nuova:/gnr|gnp/.test(x), grid:/var\(--grid\)/.test(x)}; });
   console.log('in stampa', JSON.stringify(sch)); console.log('poi', JSON.stringify(await stato()));
   await p.reload(); await p.waitForTimeout(300); await p.evaluate(() => { tab = 'pianta'; render(); }); console.log('dopo f5', JSON.stringify(await stato()));
   await p.evaluate(() => vai('cfg')); await p.uncheck('[data-pref="pnuova"]'); await p.evaluate(() => vai('pianta')); await p.waitForTimeout(200);

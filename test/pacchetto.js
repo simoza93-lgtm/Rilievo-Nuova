@@ -67,7 +67,7 @@ const pulisci = n => n.replace(/\d{4}-\d\d-\d\d/, 'DATA').replace(/_[a-z0-9]{5,7
   const esporta = async nome => { const w = n3.p.waitForEvent('download', {timeout:60000}); await n3.p.click('#bExp'); const x = await w, f = path.join(OUT, nome); await x.saveAs(f); await n3.p.waitForTimeout(500); return Object.keys(voci(fs.readFileSync(f))).map(pulisci).join(' ; '); };
   await n3.p.evaluate(() => { tab = 'pianta'; render(); piano().fm[G.runs.filter(r => !r.ext)[0].key] = '9,99'; update(true); tab = 'prj'; render(); });   // una misura che non torna: avvisa e poi crea lo stesso
   console.log('senza foto:', await esporta('senza.zip'));
-  await n3.p.evaluate(() => { window.pdfDaJpg = () => { throw new Error('prova'); }; R.unexp = true; arcPut(R); });
+  await n3.p.evaluate(() => { Pdf.fai = () => { throw new Error('prova'); }; R.unexp = true; arcPut(R); });
   console.log('senza scheda:', await esporta('senzapdf.zip'), '| da esportare', await n3.p.evaluate(() => R.unexp));
   console.log('errors', errs); await b.close();
 })();

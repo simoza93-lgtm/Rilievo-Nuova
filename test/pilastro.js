@@ -46,7 +46,7 @@ const { chromium } = require('playwright');
   const conta = () => p.evaluate(() => { const s = genScript(piano()); return {pieno:(s.match(/_\.SOLID/g) || []).length, disco:(s.match(/_\.DONUT/g) || []).length, cerchio:(s.match(/_\.CIRCLE/g) || []).length, quote:(s.match(/_\.?DIMLINEAR/gi) || []).length, commento:/; ---- pilastri/.test(s)}; });
   console.log('script rettangolare:', await conta());
   await p.evaluate(() => { piano().pil[0].f = 't'; update(true); }); console.log('script tondo:', await conta()); console.log('senza distanza scritta:', await p.evaluate(() => { const q = piano().pil[0], m = q.anc.x.m; delete q.anc.x.m; update(true); const n = (genScript(piano()).match(/_.?DIMLINEAR/gi) || []).length; q.anc.x.m = m; update(true); return n; }));
-  console.log('scheda PDF col pilastro:', await p.evaluate(() => /class="pil"/.test(schedaPiante()[0].svg)));
+  console.log('scheda PDF col pilastro:', await p.evaluate(async () => /class="pil"/.test(await schedaHTML())));
   console.log('layer muri perimetrali spento:', await p.evaluate(() => { lSet('P', 'off', true); draw(); const r = document.querySelectorAll('#svg .pil').length; lSet('P', 'off', false); draw(); return [r, document.querySelectorAll('#svg .pil').length]; }));
   await p.waitForTimeout(1500); await p.reload(); await p.waitForTimeout(600); await p.evaluate(() => { tab = 'pianta'; render(); update(true); });
   console.log('riaperta:', await p.evaluate(() => R.id), await dove(), await stanza());
