@@ -1809,9 +1809,19 @@ const SC_DIR = {sale:'Sale (partenza)', inter:'Sale e scende (piano intermedio)'
    st.H = altezza totale. La prima rampa sale verso l'alto del disegno (poi st.rot); g, w, D e z dicono come si arriva alla rampa da quella prima ---- */
 const SC_G = {su:'dritto', dx:'a destra', sx:'a sinistra', Udx:'torna indietro a destra', Usx:'torna indietro a sinistra'}, SC_P = 0.27;
 function scMis(st, out) { const pos = (x, d) => num(x) > 0 ? num(x) : d;
-  let b0 = out.b; const el = out.el = st.el.map(e => { const m = Math.max(1, Math.round(+e.m) || 1), z = num(e.z), b = pos(e.b, out.b), D0 = /^[ds]x$/.test(e.g) ? b : Math.max(b0, b); b0 = b; return {m, b, p:m > 1 && num(e.L) > 0 ? num(e.L) / (m - 1) : SC_P, g:e.g, w:e.g === 'su' ? 1 : Math.max(1, +e.w || 1), D:pos(e.D, D0), z:isFinite(z) && z >= 0 ? z : 0.10}; });
+  let b0 = out.b, pre = null; const el = out.el = st.el.map(e => { const m = Math.max(1, Math.round(+e.m) || 1), z = num(e.z), b = pos(e.b, e.at && pre.pi ? Math.min(out.b, pdLibero(pre, e.at.j)) : out.b), D0 = /^[ds]x$/.test(e.g) ? b : Math.max(b0, b); b0 = b; return pre = {m, b, p:m > 1 && num(e.L) > 0 ? num(e.L) / (m - 1) : SC_P, g:e.g, w:e.g === 'su' ? 1 : Math.max(1, +e.w || 1), D:pos(e.D, D0), z:isFinite(z) && z >= 0 ? z : 0.10, f:e.f, pi:e.pi, at:e.at}; });
   out.n = el.reduce((t, e, i) => t + e.m + (i ? e.w - 1 : 0), 0); out.a = num(st.H) > 0 ? num(st.H) / out.n : out.a; out.p = Math.min(...el.filter(e => e.m > 1).map(e => e.p), 9); if (out.p === 9) out.p = SC_P;
   out.nRm = el.length; out.B = el.map(e => e.b); out.bMin = Math.min(...out.B); out.bLast = out.B[el.length - 1]; }
+/* pianerottolo disegnato con la penna: el[i].pi = contorno dopo la rampa i, [s, t] dalla sua ultima alzata (s nel verso di salita, t lungo la larghezza dal fianco fermo; terzo numero 1 = dall'altro fianco);
+   el[i].f = fianco fermo quando cambia la larghezza (1 = quello opposto); el[i + 1].at = {j, q}: la rampa dopo parte dal lato j, a q dal suo capo; el[i].pm = lunghezze scritte dei lati. Senza pi il pianerottolo è quello automatico */
+const pdVeri = e => e.pi.map(([s, t, c]) => [s, t + (!!e.f !== !!c ? e.b : 0)]);
+const pdArea = G => G.reduce((t, a, j) => { const b = G[(j + 1) % G.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+function pdLato(G, j) { const a = G[j], b = G[(j + 1) % G.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, g = pdArea(G) > 0 ? 1 : -1; return {j, a, b, l, n:[g * (b[1] - a[1]) / l, -g * (b[0] - a[0]) / l]}; }   // n = verso l'esterno
+// da dove parte la rampa e: O = suo angolo, da O a q la prima alzata
+function pdVia(G, e) { const l = pdLato(G, e.at.j), n = l.n.map(Math.round), v = [-n[1], n[0]], c = [l.a, l.b].map(q => q[0] * v[0] + q[1] * v[1]), t = e.f ? Math.max(...c) - e.at.q - e.b : Math.min(...c) + e.at.q, r = l.a[0] * n[0] + l.a[1] * n[1], at = t => [n[0] * r + v[0] * t, n[1] * r + v[1] * t]; return {j:l.j, n, O:at(t), q:at(t + e.b), m:at(t + e.b / 2)}; }
+// quanto è lungo il lato j senza il pezzo occupato dall'alzata: una rampa senza larghezza scritta non lo supera
+const pdLibero = (e, j) => { const l = pdLato(pdVeri(e), j); return l.l - (Math.abs(l.a[0]) < 1e-4 && Math.abs(l.b[0]) < 1e-4 ? e.b : 0); };
+const pdTocca = (G, b) => G.some((_, j) => pdAlz(G, j, b));   // tutta l'alzata sta su un lato
 const chPasso = D => Math.max(D / 4, D / 2 - 0.30);   // chiocciola: raggio della linea di passo, a 30 cm dal bordo
 const scNome = (st, i, g) => g ? (st.el[i].w > 1 ? 'Gradini nell\'angolo' : 'Pianerottolo') : 'Rampa ' + (i + 1);
 function stP(st) {
@@ -1939,7 +1949,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
   } else if (st.tipo === 'comp') {
     let O = [0, 0], u = [0, 1], k0 = 0, pre = null; const me = q => [0, 1].map(i => q.reduce((t, z) => t + z[i], 0) / q.length);
     P.el.forEach((e, i) => { const b = e.b;
-      if (i) { const v = [u[1], -u[0]], E = O, U = u, b0 = pre.b, Q = (s, t) => [E[0] + U[0] * s + v[0] * t, E[1] + U[1] * s + v[1] * t], dx = e.g.endsWith('dx'), giro = e.g[0] === 'U', D = giro || e.g === 'su' ? e.D : Math.max(b, e.D);
+      if (i && !(pre.pi && e.at)) { const v = [u[1], -u[0]], E = O, U = u, b0 = pre.b, Q = (s, t) => [E[0] + U[0] * s + v[0] * t, E[1] + U[1] * s + v[1] * t], dx = e.g.endsWith('dx'), giro = e.g[0] === 'U', D = giro || e.g === 'su' ? e.D : Math.max(b, e.D);
         const t0 = e.g === 'Usx' ? -e.z - b : 0, t1 = e.g === 'Udx' ? b0 + e.z + b : b0, pv = giro ? (dx ? b0 + e.z / 2 : -e.z / 2) : dx ? b0 : 0, hL = k0 * P.a;
         // giro esterno del pianerottolo, dal lato della rampa che arriva a quello della rampa che parte
         const giroE = dx ? [[t0, 0], [t0, D], [t1, D]] : [[t1, 0], [t1, D], [t0, D]]; if (giro) giroE.push([dx ? t1 : t0, 0]);
@@ -1962,11 +1972,21 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
           arrow.push(...(giro ? [Q(D / 2, b0 / 2), Q(D / 2, dx ? t1 - b / 2 : t0 + b / 2)] : [Q(D - b / 2, b0 / 2)]));
           O = giro ? Q(0, dx ? t1 : -e.z) : dx ? Q(D, b0) : Q(D - b, 0); u = giro ? [-U[0], -U[1]] : dx ? v : [-v[0], -v[1]]; }
         area += (t1 - t0) * D; k0 += e.w - 1; }
-      const v = [u[1], -u[0]], at = (s, t) => [O[0] + u[0] * s + v[0] * t, O[1] + u[1] * s + v[1] * t], L = (e.m - 1) * e.p, ult = i === P.el.length - 1;
+      const v = [u[1], -u[0]], at = (s, t) => [O[0] + u[0] * s + v[0] * t, O[1] + u[1] * s + v[1] * t], L = (e.m - 1) * e.p, dopo = P.el[i + 1], dis = e.pi && (!dopo || dopo.at), ult = !dopo && !dis;
       out0.el.push({i, O, u, v, b, L}); ramp(O, u, v, e.m, k0, b, e.p);
       if (!ult) tr.pop();   // dopo l'ultima alzata c'è il pianerottolo (in cima invece resta un gradino: è l'attacco al solaio)
       for (let j = tr.length - e.m + (ult ? 0 : 1); j < tr.length; j++) tr[j].i = i;
-      arrow.push(at(0, b / 2), at(L, b / 2)); area += b * L; k0 += e.m; O = at(L, 0); pre = e; });
+      arrow.push(at(0, b / 2), at(L, b / 2)); area += b * L; k0 += e.m; O = at(L, 0); pre = e;
+      if (dis) { const E = O, U = u, Q = q => [E[0] + U[0] * q[0] + v[0] * q[1], E[1] + U[1] * q[0] + v[1] * q[1]], G = pdVeri(e), S = dopo && pdVia(G, dopo);
+        // contorno senza i pezzi che sono già alzata o fianco di una rampa
+        G.forEach((a, j) => { const c = G[(j + 1) % G.length], d = [c[0] - a[0], c[1] - a[1]], te = q => ((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1] || 1), via = [], su = (k, x) => Math.abs(a[k] - x) < 1e-4 && Math.abs(c[k] - x) < 1e-4;
+          if (su(0, 0)) via.push([te([0, 0]), te([0, b])]); [0, b].forEach(t => { if (su(1, t)) via.push([te([-L, t]), te([0, t])]); }); if (S && S.j === j) via.push([te(S.O), te(S.q)]);
+          let x = 0; via.map(z => z.sort((p, q) => p - q)).sort((p, q) => p[0] - q[0]).concat([[1, 1]]).forEach(([y, z]) => { y = Math.min(y, 1); if (y - x > 1e-6) add(Q([a[0] + d[0] * x, a[1] + d[1] * x]), Q([a[0] + d[0] * y, a[1] + d[1] * y]), k0 * P.a); x = Math.max(x, z); }); });
+        bbPts.push(...G.map(Q)); tr.push({k:k0 - 1, i:i + 1, g:true, poly:G.map(Q)}); area += Math.abs(pdArea(G));
+        // freccia: gira a metà del pianerottolo, senza uscirne
+        const esce = (s, t) => Math.min(...G.map((a, j) => { const c = G[(j + 1) % G.length]; if ((a[1] > t) === (c[1] > t)) return 99; const x = a[0] + (t - a[1]) / (c[1] - a[1]) * (c[0] - a[0]); return x > s + 1e-3 ? x : 99; })), s0 = esce(0, b / 2);
+        if (!S) arrow.push(Q([s0 / 2, b / 2])); else { const m = S.m, x = S.n[0] > 0 ? m[0] / 2 : S.n[0] < 0 ? (Math.max(0, m[0]) + Math.min(s0, esce(m[0], m[1]))) / 2 : m[0]; arrow.push(Q([x, b / 2])); if (S.n[0]) arrow.push(Q([x, m[1]]));
+          O = Q(S.O); u = [U[0] * S.n[0] + v[0] * S.n[1], U[1] * S.n[0] + v[1] * S.n[1]]; } } });
   } else {
     ramp([0, 0], [0, 1], [1, 0], n, 0);
     arrow = [[b / 2, 0], [b / 2, (n - 1) * p]];
@@ -2052,11 +2072,13 @@ function scTratto(w0, w1) { const st = scAperta(), asse = d => Math.abs(d[0]) > 
     const s = {id:uid(), link:uid(), tipo:'comp', dir:'sale', rot:d[1] > 0 ? 0 : d[0] < 0 ? 90 : d[1] < 0 ? 180 : 270, mano:'dx', x:0, y:0, b:'0,90', a:'0,18', p:'0,27', H:'', el:[{m}], comune:false};
     const r = stairPrims(s).ris[0]; s.x = r4(w0[0] - (r.a[0] + r.b[0]) / 2); s.y = r4(w0[1] - (r.a[1] + r.b[1]) / 2); return s; }
   const s = JSON.parse(JSON.stringify(st)), P = stairPrims(st), Z = P.el[P.el.length - 1], q0 = P.inv(w0), q1 = P.inv(w1), d = asse([q1[0] - q0[0], q1[1] - q0[1]]), dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  if (st.el[st.el.length - 1].pi) { const e = pdAttacca(st, w0, w1, [dot(d, Z.u), dot(d, Z.v)]); if (!e) return null; s.el.push(e); scFermo(st, s); return s; }
   const e = {m:2, w:1, g:dot(d, Z.u) > .5 ? 'su' : dot(d, Z.v) > .5 ? 'dx' : dot(d, Z.v) < -.5 ? 'sx' : dot([(q0[0] + q1[0]) / 2 - Z.O[0], (q0[1] + q1[1]) / 2 - Z.O[1]], Z.v) >= Z.b / 2 ? 'Udx' : 'Usx'};
   s.el.push(e); const N = stairPrims(s), z = N.el[N.el.length - 1]; e.m = Math.max(1, Math.round(dot([q1[0] - z.O[0], q1[1] - z.O[1]], z.u) / SC_P) + 1); scFermo(st, s); return s; }
 // la scala cambia forma ma la prima alzata (nella chiocciola il palo) resta dov'è
-const scRif = s => { const P = stairPrims(s); return s.tipo === 'chiocciola' ? P.center : P.ris[0].a; };
-function scFermo(prima, dopo, d = [0, 0]) { const a = scRif(prima), b = scRif(dopo); dopo.x = r4(num(dopo.x) + a[0] - b[0] + d[0]); dopo.y = r4(num(dopo.y) + a[1] - b[1] + d[1]); }   // d = spostamento della scala di questo piano, da ripetere sugli altri
+const pdC = s => !!s.el && s.el.some(e => e.pi), pdF = s => s.el && s.el[0].f ? 'b' : 'a';
+const scRif = (s, k = 'a') => { const P = stairPrims(s); return s.tipo === 'chiocciola' ? P.center : P.ris[0][k]; };
+function scFermo(prima, dopo, d = [0, 0]) { const k = pdF(dopo), a = scRif(prima, k), b = scRif(dopo, k); dopo.x = r4(num(dopo.x) + a[0] - b[0] + d[0]); dopo.y = r4(num(dopo.y) + a[1] - b[1] + d[1]); }   // d = spostamento della scala di questo piano, da ripetere sugli altri
 // si accosta (entro 0,30 m) alla faccia interna dei muri: se un lato è già accostato, in quella direzione non si muove
 const scBox = st => { const P = stairPrims(st), r = stP(st).D / 2, c = P.center; return st.tipo === 'chiocciola' ? [c[0] - r, c[1] - r, c[0] + r, c[1] + r] : P.bbox; };
 function scAccosta(st, com) { const b = scBox(st), b0 = com && scBox(com), m = [null, null];   // com = la scala prima della modifica: si riaccosta solo ai muri che già toccava
@@ -2064,7 +2086,65 @@ function scAccosta(st, com) { const b = scBox(st), b0 = com && scBox(com), m = [
     if (ok && Math.min(hi, b[3 - i]) - Math.max(lo, b[1 - i]) > 0.01 && (m[i] == null || Math.abs(g) < Math.abs(m[i]))) m[i] = g; });
   if (m[0]) st.x = r4(num(st.x) + m[0]); if (m[1]) st.y = r4(num(st.y) + m[1]); }
 function scCambia(st, fn) { const pl = piano(), com = JSON.parse(JSON.stringify(st)); pushUndo(); fn(st); if (st.ed) { delete st.ed; toast('I gradini spostati a mano sono tornati alla forma automatica.'); }
-  scFermo(com, st); scAccosta(st); anchorStair(pl, st); const r0 = scRif(com), r1 = scRif(st), sp = [r1[0] - r0[0], r1[1] - r0[1]]; R.piani.forEach(pp => (pp.stairs || []).forEach(o => { if (o === st || o.link !== st.link) return; const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(st.el)); delete o.ed; scFermo(c, o, sp); anchorStair(pp, o); })); update(true); scBar(); }
+  scFermo(com, st); scAccosta(st, pdC(st) ? com : null); anchorStair(pl, st); const k = pdF(st), r0 = scRif(com, k), r1 = scRif(st, k), sp = [r1[0] - r0[0], r1[1] - r0[1]]; R.piani.forEach(pp => (pp.stairs || []).forEach(o => { if (o === st || o.link !== st.link) return; const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(st.el)); delete o.ed; scFermo(c, o, sp); anchorStair(pp, o); })); update(true); scBar(); }
+/* pianerottolo con la penna: come una superficie, un lato alla volta (o tutti in un tratto) finché si chiude. ui.scP = {v: vertici in pianta} */
+// ultima rampa in pianta: a, b = capi dell'ultima alzata; da / a = pianta → (s, t) e ritorno
+function pdRif(st) { const P = stairPrims(st), i = st.el.length - 1, e = stP(st).el[i], r = P.ris[P.ris.length - 1], u = r.uw, v = [(r.b[0] - r.a[0]) / e.b, (r.b[1] - r.a[1]) / e.b];
+  return {P, i, e, L:(e.m - 1) * e.p, a:r.a, b:r.b, da:w => { const d = [w[0] - r.a[0], w[1] - r.a[1]]; return [d[0] * u[0] + d[1] * u[1], d[0] * v[0] + d[1] * v[1]]; }, a_:q => [r.a[0] + u[0] * q[0] + v[0] * q[1], r.a[1] + u[1] * q[0] + v[1] * q[1]]}; }
+const pdFacce = () => (G.walls || []).flatMap(w => { const q = w.closed ? w.pts.concat([w.pts[0]]) : w.pts; return q.slice(1).map((b, i) => [q[i], b]); });
+// la linea p-q è contro la faccia di un muro?
+const pdMuro = (p, q) => { const k = Math.abs(q[0] - p[0]) > Math.abs(q[1] - p[1]) ? 0 : 1; return pdFacce().some(([a, b]) => Math.abs(a[1 - k] - p[1 - k]) < 0.02 && Math.abs(b[1 - k] - p[1 - k]) < 0.02 && Math.min(Math.max(a[k], b[k]), Math.max(p[k], q[k])) - Math.max(Math.min(a[k], b[k]), Math.min(p[k], q[k])) > 0.1); };
+// aggancio di una coordinata: alzata e vertici del contorno entro 10 px (di più mangerebbe gli sfalsamenti piccoli), facce e spigoli dei muri se sono lì; se no multipli di 5 cm dal vertice prima
+function pdAsse(F, k, v, alt, pr) { const t = 16 / ui.view.s, c = [F.a[k], F.b[k], ...ui.scP.v.map(q => q[k])].filter(x => Math.abs(x - v) < t * 0.6); pdFacce().forEach(([a, b]) => { if (Math.abs(a[k] - b[k]) < 1e-6 && alt > Math.min(a[1 - k], b[1 - k]) - t && alt < Math.max(a[1 - k], b[1 - k]) + t) c.push(a[k]); });
+  const x = c.sort((a, b) => Math.abs(a - v) - Math.abs(b - v))[0]; return x != null && Math.abs(x - v) < t ? x : pr == null ? v : pr + Math.round((v - pr) / 0.05) * 0.05; }
+function pdPunto(F, w, pr) { const t = 16 / ui.view.s, d = q => Math.hypot(q[0] - w[0], q[1] - w[1]), q = [F.a, F.b, ...ui.scP.v, ...pdFacce().map(z => z[0])].sort((a, b) => d(a) - d(b))[0]; return d(q) < t * (pdFacce().some(z => z[0] === q) ? 1 : 0.6) ? q.slice() : [pdAsse(F, 0, w[0], w[1], pr && pr[0]), pdAsse(F, 1, w[1], w[0], pr && pr[1])]; }
+const pdSu = (F, q) => { const [s, t] = F.da(q); return Math.abs(s) < 0.02 && t > -0.02 && t < F.e.b + 0.02; }, pdVic = (F, q) => F.da(q)[1] > F.e.b / 2 ? F.b : F.a;
+// dove si chiude: partito da un capo dell'alzata, l'altro capo; se no il punto di partenza
+const pdMeta = (F, V) => pdSu(F, V[0]) ? (Math.hypot(V[0][0] - F.a[0], V[0][1] - F.a[1]) < 0.02 ? F.b : F.a) : V[0];
+function pdTratto(sp) { const st = scAperta(), F = pdRif(st), C = ui.scP, s = ui.view.s, dd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * s, prima = C.v.map(q => q.slice()); let raw = rdp(sp, 14).map(p => [WX(p[0]), WY(p[1])]); const fine = () => { draw(); scBar(); };
+  if (dd(raw[0], raw[raw.length - 1]) < 14 && raw.length < 3) return fine();
+  if (!C.v.length) { const q = F.da(raw[0]), z = F.da(raw[raw.length - 1]), su = q => Math.abs(q[0]) * s < 24 && q[1] * s > -24 && (q[1] - F.e.b) * s < 24; if (!su(q) && su(z)) raw.reverse(); C.v = [su(F.da(raw[0])) ? pdVic(F, raw[0]).slice() : pdPunto(F, raw[0])]; }
+  else { const V = C.v, u = V[V.length - 1], z = raw[raw.length - 1], m = [[raw[0], u], [z, u], [raw[0], V[0]], [z, V[0]]].map(q => dd(...q)), k = m.indexOf(Math.min(...m)); if (m[k] > 32) { toast('Riparti da dove finisce il lato di prima.'); return fine(); } if (k > 1) V.reverse(); if (k % 2) raw.reverse(); }
+  for (let k = 1; k < raw.length; k++) { const V = C.v, c = V[V.length - 1], w = raw[k], dx = w[0] - c[0], dy = w[1] - c[1]; if (Math.max(Math.abs(dx), Math.abs(dy)) < Math.max(0.05, 10 / s)) continue;
+    const an = Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI, ob = an > 10 && an < 80 && Math.min(Math.abs(dx), Math.abs(dy)) > Math.min(20 / s, Math.hypot(dx, dy) * 0.42), ax = Math.abs(dx) >= Math.abs(dy) ? 0 : 1, p = V[V.length - 2], me = pdMeta(F, V);
+    if (V.length >= 3 - (me !== V[0]) && dd(w, me) < 10) { if (!ob && p && Math.abs(p[ax] - c[ax]) < 1e-6) c[1 - ax] = me[1 - ax]; if (me !== V[0]) V.push(me.slice()); return pdPosa(prima); }
+    const np = ob ? pdPunto(F, w, c) : ax ? [c[0], pdAsse(F, 1, w[1], c[0], c[1])] : [pdAsse(F, 0, w[0], c[1], c[0]), c[1]]; if (Math.hypot(np[0] - c[0], np[1] - c[1]) < 0.02) continue;
+    if (V.length >= 3 - (me !== V[0]) && Math.hypot(np[0] - me[0], np[1] - me[1]) < 0.02) { if (me !== V[0]) V.push(me.slice()); return pdPosa(prima); }
+    if (p && !ob && Math.abs(p[1 - ax] - c[1 - ax]) < 1e-6) V[V.length - 1] = np; else V.push(np); }
+  fine(); }
+// «Chiudi»: torna in squadra fino all'altro capo dell'alzata (o al punto di partenza)
+function pdChiudi() { const F = pdRif(scAperta()), V = ui.scP.v, prima = V.map(q => q.slice()); if (V.length < 3) { toast('Disegna almeno due lati.'); return; } const c = V[V.length - 1], p = V[V.length - 2], me = pdMeta(F, V), k = Math.abs(c[0] - p[0]) > Math.abs(c[1] - p[1]) ? [c[0], me[1]] : [me[0], c[1]];
+  if (Math.hypot(k[0] - c[0], k[1] - c[1]) > 0.01 && Math.hypot(k[0] - me[0], k[1] - me[1]) > 0.01) V.push(k); if (me !== V[0]) V.push(me.slice()); pdPosa(prima); }
+function pdPosa(prima) { const st = scAperta(), F = pdRif(st), b = F.e.b, no = t => { ui.scP.v = prima; toast(t); draw(); scBar(); }, vic = (x, y) => Math.abs(x - y) < 0.02 ? y : x;
+  let g = ui.scP.v.map(q => { const [s, t] = F.da(q); return [r4(vic(s, 0)), r4(vic(vic(t, 0), b))]; }); for (let i = 0; i < g.length && g.length > 2;) { const a = g[(i || g.length) - 1], q = g[i], c = g[(i + 1) % g.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; if (Math.abs((q[0] - a[0]) * (c[1] - a[1]) - (q[1] - a[1]) * (c[0] - a[0])) / l < 0.004) { g.splice(i, 1); i = 0; } else i++; }   // vertici in mezzo a un lato
+  const A = Math.abs(pdArea(g)), PC = window.polygonClipping, ar = m => m.reduce((t, p) => t + p.reduce((t, r, i) => t + (i ? -1 : 1) * Math.abs(pdArea(r)), 0), 0);
+  if (g.length < 3 || A < 0.1 || Math.abs(ar(PC.union([g])) - A) > 0.005) return no('Il contorno si incrocia: ho tolto l\'ultimo tratto, rifallo.');
+  if (F.L > 0 && ar(PC.intersection([g], [[[-F.L, 0], [0, 0], [0, b], [-F.L, b]]])) > 0.01) return no('Il pianerottolo passa sopra la rampa: ho tolto l\'ultimo tratto, rifallo.');
+  if (!pdTocca(g, b)) return no('Il pianerottolo deve partire dall\'ultima alzata: ho tolto l\'ultimo tratto, rifallo.');
+  const f = F.i ? F.e.f : +(pdMuro(F.b, F.a_([-Math.max(F.L, 0.3), b])) && !pdMuro(F.a, F.a_([-Math.max(F.L, 0.3), 0]))), fe = f ? b : 0, al = b - fe; ui.scP = null;
+  scCambia(st, s => { const e = s.el[F.i]; e.pi = g.map(([x, t]) => Math.abs(t - al) < 1e-6 ? [x, 0, 1] : [x, r4(t - fe)]); delete e.pm; if (f) e.f = 1; else delete e.f; });
+  ui.scT = {i:F.i + 1, g:true}; toast('Pianerottolo fatto. Ora tira la rampa dopo, partendo dal suo bordo.'); draw(); scBar(); }
+function pdTogli() { const V = ui.scP.v; V.pop(); if (V.length < 2) V.length = 0; draw(); scBar(); }
+// la rampa dopo parte dal bordo che guarda nel verso del tratto; d = verso in (s, t)
+function pdAttacca(st, w0, w1, d) { const F = pdRif(st), G = pdVeri(F.e), p0 = F.da(w0), p1 = F.da(w1), v = [-d[1], d[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1], c = dot(p0, v), b0 = stP(st).b; let best = null;
+  G.forEach((_, j) => { const l = pdLato(G, j); if (dot(l.n, d) < 0.999) return; const z = [dot(l.a, v), dot(l.b, v)].sort((a, b) => a - b), r = dot(l.a, d), al = d[0] < -0.5, pz = al && Math.abs(r) < 1e-3 ? [[z[0], Math.min(z[1], -F.e.b)], [Math.max(z[0], 0), z[1]]] : [z];
+    pz.forEach(([lo, hi]) => { if (hi - lo < 0.4) return; const e = Math.max(0, lo - c, c - hi) * 2 + Math.abs(dot(p0, d) - r); if (!best || e < best.e) best = {e, j, lo, hi, r, z, al}; }); });
+  if (!best) return null; const {lo, hi, z, al} = best, l = hi - lo, muro = x => pdMuro(F.a_([v[0] * x + d[0] * best.r, v[1] * x + d[1] * best.r]), F.a_([v[0] * x + d[0] * (best.r + 1), v[1] * x + d[1] * (best.r + 1)]));
+  let b = b0, f = 0, q = 0; const giu = al && Math.abs(hi + F.e.b) < 0.02, su = al && Math.abs(lo) < 0.02;   // capo dalla parte della rampa prima: lì resta il distacco tra le rampe
+  if (giu || su) { f = +su; b = Math.min(b0, l); } else if (Math.abs(l - b0) <= 0.15) { b = l; f = +(muro(hi) && !muro(lo)); } else if (l < b0) b = l; else { const x = Math.max(lo, Math.min(hi - b, c - b / 2)); if (Math.min(x - lo, hi - b - x) > 0.30) q = Math.round((x - lo) / 0.05) * 0.05; else f = +(hi - b - x < x - lo); }
+  q = r4(q + (f ? z[1] - hi : lo - z[0]));
+  const m = Math.max(1, Math.round((dot(p1, d) - best.r) / SC_P) + 1), e = {m, w:1, g:d[0] > 0.5 ? 'su' : d[1] > 0.5 ? 'dx' : d[1] < -0.5 ? 'sx' : -(lo + hi) / 2 > F.e.b / 2 ? 'Udx' : 'Usx', at:{j:best.j, q}}; if (f) e.f = 1; if (Math.abs(b - b0) > 0.005) e.b = f2(b); return e; }
+// lunghezza scritta di un lato: si sposta un lato accanto. I lati contro un muro (fermi[k]) restano; poi quelli che rovinerebbero una misura già scritta.
+// Spostare il lato dell'alzata = spostare tutto il resto: contro i muri resta il pianerottolo e si muove la rampa
+function pdScrivi(sc, i, j, v, fermi) { const e = sc.el[i], P = stP(sc).el[i], G = pdVeri(P), n = G.length, l = pdLato(G, j), D = v - l.l, u = [(l.b[0] - l.a[0]) / l.l, (l.b[1] - l.a[1]) / l.l], pm = e.pm || {}, k2 = k => [k % n, (k + 1) % n];
+  const via = [[j + 1, 1, j + 2], [j - 1 + n, -1, j - 2 + n]].map(([m, g, z]) => { const alz = pdAlz(G, m % n, P.b); return {alz, g:alz ? -g : g, k:k2(m), no:2 * (!alz && fermi[m % n]) + (pm[z % n] != null)}; });
+  for (const w of via.sort((a, b) => a.no - b.no)) { const pi = e.pi.map((q, k) => w.k.includes(k) !== w.alz ? [r4(q[0] + u[0] * D * w.g), r4(q[1] + u[1] * D * w.g), ...q.slice(2)] : q), N = pdVeri({pi, f:P.f, b:P.b}); if (!pdTocca(N, P.b)) continue;
+    e.pi = pi; e.pm = Object.fromEntries(Object.entries(pm).filter(([k]) => +k !== j && Math.abs(pdLato(N, +k).l - num(pm[k])) < 0.006)); return true; } return false; }
+// il lato j contiene l'alzata? (solo = è proprio l'alzata: non ha una misura sua)
+const pdAlz = (G, j, b, solo) => { const l = pdLato(G, j), t = [l.a[1], l.b[1]]; return Math.abs(l.a[0]) < 1e-4 && Math.abs(l.b[0]) < 1e-4 && Math.min(...t) < 1e-3 && Math.max(...t) > b - 1e-3 && (!solo || l.l < b + 1e-3); };
+const pdGrigi = sc => document.querySelectorAll('#side [data-sci*=":l"]').forEach(t => { const [i, l] = t.dataset.sci.split(':'), j = +l.slice(1), e = sc.el[i]; t.placeholder = f2(pdLato(pdVeri(stP(sc).el[i]), j).l); if (t !== document.activeElement) t.value = (e.pm || {})[j] || ''; });
+const pdNomi = 'abcdefghilmnopqrstuvz';
+const pdScritte = (V, no) => V.map((a, j) => { const b = V[(j + 1) % V.length]; if (no(j)) return ''; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return `<text x="${SX((a[0] + b[0]) / 2)}" y="${SY((a[1] + b[1]) / 2)}" font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--acc)" paint-order="stroke" stroke="var(--cv)" stroke-width="4" pointer-events="none">${pdNomi[j] || j + 1} ${f2(l)}</text>`; }).join('');
 /* chiocciola con la penna: dal palo al bordo = diametro e partenza; girando attorno = quanto gira, da che parte e quanti gradini */
 const chAng = (c, p) => Math.atan2(p[1] - c[1], p[0] - c[0]) * 180 / Math.PI, chGira = a => ((a + 180) % 360 + 360) % 360 - 180, chTondo = a => Math.abs(a - Math.round(a / 90) * 90) <= 6 ? Math.round(a / 90) * 90 : Math.round(a);
 const chGradini = (D, ang) => Math.max(3, Math.round(ang * Math.PI / 180 * chPasso(D) / SC_P) + 1);
@@ -2080,7 +2160,7 @@ function chTratto(d, w0, w1) { const st = scAperta(), P = st && stairPrims(st), 
   return s; }
 // chiocciola, e larghezza delle rampe a elementi: dopo ogni cambio di forma palo (o prima alzata) fermo (o bordo ancora contro il muro) su tutti i piani; com = le stesse scale com'erano prima
 function chAssetta(st, com) { const L = [st].concat(linkedStairs(st));
-  let sp = [0, 0]; L.forEach((o, i) => { scFermo(com[i], o, sp); if (o === st) { scAccosta(o, com[0]); const a = scRif(com[0]), b = scRif(st); sp = [b[0] - a[0], b[1] - a[1]]; } anchorStair(R.piani.find(p => (p.stairs || []).includes(o)), o); }); }
+  let sp = [0, 0]; L.forEach((o, i) => { scFermo(com[i], o, sp); if (o === st) { scAccosta(o, com[0]); const k = pdF(st), a = scRif(com[0], k), b = scRif(st, k); sp = [b[0] - a[0], b[1] - a[1]]; } anchorStair(R.piani.find(p => (p.stairs || []).includes(o)), o); }); }
 const chCom = st => JSON.parse(JSON.stringify([st].concat(linkedStairs(st))));
 function chCambia(st, v) { const com = chCom(st); pushUndo(); Object.assign(st, v); scTratta(st, 'n'); linkedStairs(st).forEach(o => ['D', 'ang', 'mano', 'rot'].forEach(k => { o[k] = st[k]; })); chAssetta(st, com); update(true); draw(); scBar(); }
 function chPosa(g) { const pl = piano(), st = scAperta(); if (st) return chCambia(st, {D:g.D, ang:g.ang, mano:g.mano, rot:g.rot, n:g.n});
@@ -2093,21 +2173,25 @@ function scPosa(g) { const pl = piano(), st = scAperta(); if (st) scCambia(st, s
 // tocco: sceglie una rampa o un pianerottolo (anche di un'altra scala dello stesso tipo, che si riapre)
 function scTocca(w) { const L = (piano().stairs || []).filter(s => s.tipo === ui.placeSc).sort((a, b) => (b.id === ui.scO) - (a.id === ui.scO));
   for (const s of L) { const t = stairPrims(s).tr.find(t => Cuore.dentro(w, t.poly)); if (t) { ui.scO = s.id; ui.scT = {i:t.i, g:!!t.g}; break; } } draw(); scBar(); if (!scAperta()) panToast(); }
-function scPiu(st, i, g, d) { const e = st.el[i]; if (g) { const w = e.w || 1, z = d > 0 ? (w === 1 ? 2 : w + 1) : w === 2 ? 1 : w - 1; if (e.g === 'su' || z < 1 || z > (e.g[0] === 'U' ? 10 : 6)) return; scCambia(st, s => { s.el[i].w = z; }); }
+function scPiu(st, i, g, d) { const e = st.el[i]; if (g && (!e || e.at)) return; if (g) { const w = e.w || 1, z = d > 0 ? (w === 1 ? 2 : w + 1) : w === 2 ? 1 : w - 1; if (e.g === 'su' || z < 1 || z > (e.g[0] === 'U' ? 10 : 6)) return; scCambia(st, s => { s.el[i].w = z; }); }
   else if (e.m + d >= 1 && e.m + d <= 40) scCambia(st, s => { s.el[i].m = e.m + d; }); }
 const scConta = (e, g) => g ? (e.w > 1 ? e.w + ' gradini' : 'piano') : e.m + (e.m === 1 ? ' alzata' : ' alzate');
-function scBar() { const b = $('#scbar'); if (!b) return; const st = ui.scGhost && SC_PEN(ui.scGhost.tipo) ? ui.scGhost : scAperta(), viva = !!ui.scGhost; b.hidden = !SC_PEN(ui.placeSc) || !st; if (b.hidden) { b.innerHTML = ''; return; }
+function scBar() { const b = $('#scbar'); if (!b) return; const st = ui.scGhost && SC_PEN(ui.scGhost.tipo) ? ui.scGhost : scAperta(), viva = !!ui.scGhost; if (!scAperta()) ui.scP = null; b.hidden = !SC_PEN(ui.placeSc) || !st; if (b.hidden) { b.innerHTML = ''; return; }
   if (st.tipo === 'chiocciola') { const P = stP(st), no = viva ? 'disabled' : ''; b.innerHTML = `<button class="pm" data-scb="-" ${no}>−</button><b>Chiocciola<br>${P.n} alzate</b><button class="pm" data-scb="+" ${no}>+</button><span class="mut">Diametro ${f2(P.D)}<br>gira ${Math.round(P.ang)}° a ${st.mano === 'sx' ? 'sinistra' : 'destra'}</span><button data-scb="x" ${no}>Togli</button><button data-scb="m" ${no}>Misure</button><button class="pri" data-scb="ok" ${no}>Fine</button>`; return; }
-  const T = viva || !ui.scT || !st.el[ui.scT.i] ? {i:st.el.length - 1, g:false} : ui.scT, e = st.el[T.i], fisso = T.g && e.g === 'su';
-  b.innerHTML = `<button class="pm" data-scb="-" ${viva || fisso ? 'disabled' : ''}>−</button><b>${T.g ? e.w > 1 ? 'Angolo' : 'Pianerottolo' : 'Rampa ' + (T.i + 1)}<br>${scConta(e, T.g)}</b><button class="pm" data-scb="+" ${viva || fisso ? 'disabled' : ''}>+</button><span class="mut">Totale<br>${stP(st).n} alzate</span><button data-scb="x" ${viva ? 'disabled' : ''}>Togli ultima</button><button data-scb="m" ${viva ? 'disabled' : ''}>Misure</button><button class="pri" data-scb="ok" ${viva ? 'disabled' : ''}>Fine</button>`; }
-function scTogli(st) { if (st.el && st.el.length > 1) { scCambia(st, s => { s.el.pop(); }); ui.scT = {i:st.el.length - 1, g:false}; } else { pushUndo(); piano().stairs = piano().stairs.filter(x => x !== st); ui.scO = ui.scT = null; ui.sel = null; update(true); } draw(); scBar(); }
+  if (ui.scP) { const n = Math.max(0, ui.scP.v.length - 1); b.innerHTML = `<b>Pianerottolo<br>${n === 1 ? '1 lato' : n + ' lati'}</b><span class="mut">Disegna i lati uno alla volta<br>dall'ultima alzata, poi chiudi</span>${n ? '<button data-scb="pv">Togli lato</button>' : ''}${n > 1 ? '<button class="pri" data-scb="pc">Chiudi</button>' : ''}<button data-scb="px">Annulla</button>`; return; }
+  const T = viva ? {i:st.el.length - 1, g:false} : scScelto(st), dis = T.g && st.el[T.i - 1].pi && (!st.el[T.i] || st.el[T.i].at), e = st.el[T.i], fisso = dis || T.g && e.g === 'su';
+  b.innerHTML = `<button class="pm" data-scb="-" ${viva || fisso ? 'disabled' : ''}>−</button><b>${dis ? 'Pianerottolo<br>disegnato' : `${T.g ? e.w > 1 ? 'Angolo' : 'Pianerottolo' : 'Rampa ' + (T.i + 1)}<br>${scConta(e, T.g)}`}</b><button class="pm" data-scb="+" ${viva || fisso ? 'disabled' : ''}>+</button><span class="mut">Totale<br>${stP(st).n} alzate</span><button data-scb="p" ${viva ? 'disabled' : ''}>✎ Pianerottolo</button><button data-scb="x" ${viva ? 'disabled' : ''}>Togli ultima</button><button data-scb="m" ${viva ? 'disabled' : ''}>Misure</button><button class="pri" data-scb="ok" ${viva ? 'disabled' : ''}>Fine</button>`; }
+// pezzo scelto; l'ultimo pianerottolo disegnato può non avere ancora la rampa dopo
+const scScelto = st => { const T = ui.scT, n = st.el.length; return T && (st.el[T.i] || T.g && T.i === n && st.el[n - 1].pi) ? T : {i:n - 1, g:false}; };
+function scTogli(st) { const z = st.el && st.el[st.el.length - 1]; if (z && (z.pi || st.el.length > 1)) { scCambia(st, s => { const e = s.el[s.el.length - 1]; if (!e.pi) s.el.pop(); else { delete e.pi; delete e.pm; if (s.el.length < 2) delete e.f; } }); const n = st.el.length; ui.scT = st.el[n - 1].pi ? {i:n, g:true} : {i:n - 1, g:false}; } else { pushUndo(); piano().stairs = piano().stairs.filter(x => x !== st); ui.scO = ui.scT = null; ui.sel = null; update(true); } draw(); scBar(); }
 function scPannello(sc, el) { const P = stP(sc), pl = piano(), up = sc.dir !== 'scende', on = stEdOn() === sc, nEd = Object.keys(sc.ed || {}).length;
   const I = (i, f, lab, ph) => `<div><label class="l">${lab}</label><input data-sci="${i}:${f}" value="${esc(sc.el[i][f] || '')}" placeholder="${ph}" inputmode="decimal"></div>`, riga = (i, g, n) => `<div class="scr"><b>${n}</b>${g && sc.el[i].g === 'su' ? '' : `<button class="pm" data-scp="${i}:${+g}:-1">−</button><span>${scConta(sc.el[i], g)}</span><button class="pm" data-scp="${i}:${+g}:1">+</button>`}</div>`;
+  const pdR = i => { const G = pdVeri(P.el[i]), pm = sc.el[i].pm || {}; return `<div class="scr"><b>Pianerottolo</b><span class="mut">disegnato: i lati hanno in pianta la stessa lettera</span></div><div class="grid">${G.map((_, j) => pdAlz(G, j, P.el[i].b, true) ? '' : `<div><label class="l">Lato ${pdNomi[j] || j + 1} (m)</label><input data-sci="${i}:l${j}" onfocus="this.pd=null" value="${esc(pm[j] || '')}" placeholder="${f2(pdLato(G, j).l)}" inputmode="decimal"></div>`).join('')}</div>`; };
   el.innerHTML = `<div class="cardh">Scala a elementi <span class="sp"></span><button class="sm bad" id="bDelS">Elimina scala</button></div>
     <div class="grid">${inp('H', sc.H || '', 'Altezza totale (m)', '', true, 'data-st').replace('<input ', `<input placeholder="${f2(P.n * P.a)}" `)}${inp('b', sc.b, 'Larghezza rampe (m)', '', true, 'data-st')}</div>
     <div class="info" id="sInfo">${stInfo(sc)}</div>
-    ${sc.el.map((e, i) => (i ? riga(i, true, `${scNome(sc, i, true)} <span class="mut">${SC_G[e.g]}</span>`) + `<div class="grid">${I(i, 'D', 'Profondità (m)', f2(P.el[i].D))}${e.g[0] === 'U' ? I(i, 'z', 'Distanza tra le rampe (m)', f2(P.el[i].z)) : ''}</div>` : '')
-      + riga(i, false, 'Rampa ' + (i + 1)) + (i || e.m > 1 ? `<div class="grid">${e.m > 1 ? I(i, 'L', 'Lunghezza, dalla prima all\'ultima alzata (m)', f2((e.m - 1) * SC_P)) : ''}${i ? I(i, 'b', 'Larghezza, se diversa (m)', f2(P.b)) : ''}</div>` : '')).join('')}
+    ${sc.el.map((e, i) => (i && e.at && sc.el[i - 1].pi ? pdR(i - 1) : i ? riga(i, true, `${scNome(sc, i, true)} <span class="mut">${SC_G[e.g]}</span>`) + `<div class="grid">${I(i, 'D', 'Profondità (m)', f2(P.el[i].D))}${e.g[0] === 'U' ? I(i, 'z', 'Distanza tra le rampe (m)', f2(P.el[i].z)) : ''}</div>` : '')
+      + riga(i, false, 'Rampa ' + (i + 1)) + (i || e.m > 1 ? `<div class="grid">${e.m > 1 ? I(i, 'L', 'Lunghezza, dalla prima all\'ultima alzata (m)', f2((e.m - 1) * SC_P)) : ''}${i ? I(i, 'b', 'Larghezza, se diversa (m)', f2(e.at ? P.el[i].b : P.b)) : ''}${e.at && e.at.q > 0.005 ? `<div><label class="l">Distanza dal capo del lato (m)</label><input data-sci="${i}:q" value="${f2(e.at.q)}" inputmode="decimal"></div>` : ''}</div>` : '')).join('')}${sc.el[sc.el.length - 1].pi ? pdR(sc.el.length - 1) : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button id="bScAgg">✎ Aggiungi rampe con la penna</button><button id="bScTog">Togli ultima</button><button id="bRotS">↻ Ruota 90°</button><button id="bStEd" class="${on ? 'pri' : ''}">${on ? '✓ Fine modifica' : 'Sposta gradini'}</button>${nEd ? `<button id="bStRstAll">Ripristina gradini (${nEd})</button>` : ''}</div>
     <div class="grid"><div><label class="l">In questo piano</label><select data-st="dir" data-re>${opt(SC_DIR, sc.dir)}</select></div></div>
     <label class="chk" style="margin:8px 0"><input type="checkbox" data-st="comune" ${sc.comune ? 'checked' : ''}> Scala comune (condominiale o di uso pubblico)</label>
@@ -2826,7 +2910,7 @@ const fotoUndo = tutti => JSON.stringify(tutti ? {piani:R.piani} : piano()), suP
 // l'origine del piano può cambiare: la vista si sposta con lei, così sullo schermo il disegno resta fermo
 function daUndo(s) { const o = JSON.parse(s), a = piano().cuo || [0, 0]; if (suPiuPiani(s)) R.piani = R.piani.map(p => o.piani.find(x => x.id === p.id) || p); else R.piani[R.cur] = o; const b = piano().cuo || [0, 0]; ui.view.x += a[0] - b[0]; ui.view.y += a[1] - b[1]; }
 function pushUndo(tutti) { const s = fotoUndo(tutti === true); ui.redo = []; if (ui.undo[ui.undo.length - 1] !== s) ui.undo.push(s); if (ui.undo.length > 60) ui.undo.shift(); undemo(); }
-function undo() { Scrivi.via(); const cur = s => fotoUndo(suPiuPiani(s)); let s = ui.undo.pop(); while (s === cur(s) && ui.undo.length) s = ui.undo.pop(); if (!s || s === cur(s)) { toast('Niente da annullare.'); return; } (ui.redo = ui.redo || []).push(cur(s)); daUndo(s); ui.sel = null; update(true); }
+function undo() { if (ui.scP && scAperta()) { if (ui.scP.v.length) return pdTogli(); ui.scP = null; } Scrivi.via(); const cur = s => fotoUndo(suPiuPiani(s)); let s = ui.undo.pop(); while (s === cur(s) && ui.undo.length) s = ui.undo.pop(); if (!s || s === cur(s)) { toast('Niente da annullare.'); return; } (ui.redo = ui.redo || []).push(cur(s)); daUndo(s); ui.sel = null; update(true); }
 function redo() { Scrivi.via(); const cur = s => fotoUndo(suPiuPiani(s)); let s = (ui.redo || []).pop(); while (s === cur(s) && ui.redo.length) s = ui.redo.pop(); if (!s || s === cur(s)) { toast('Niente da ripetere.'); return; } if (ui.undo[ui.undo.length - 1] !== cur(s)) ui.undo.push(cur(s)); daUndo(s); ui.sel = null; update(true); }
 function download(name, text, type) { saveBlob(name, new Blob([text], {type})); }
 // data e ora del tablet nei nomi dei file: due esportazioni dello stesso giorno non si confondono
@@ -2981,7 +3065,7 @@ function apPanHtml(cat) {
     <div class="aphint">${PAN[cat].hint || 'Scegli il tipo, poi appoggia la penna sul muro e trascina. Il pannello resta aperto: puoi posarne altre.'}</div>`; }
 function updApPan() { const pan = $('#appan'); if (!pan) return; if (!PAN[ui.apCat]) { pan.hidden = true; pan.innerHTML = ''; } else { pan.hidden = false; pan.innerHTML = apPanHtml(ui.apCat); }
   document.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === ui.apCat)); }
-function updTools() { if (!SC_PEN(ui.placeSc) || (scAperta() || {}).tipo !== ui.placeSc) { ui.scO = null; ui.scT = null; } scBar();
+function updTools() { if (!SC_PEN(ui.placeSc) || (scAperta() || {}).tipo !== ui.placeSc) { ui.scO = null; ui.scT = null; ui.scP = null; } scBar();
   { const c = $('#inkcol'); if (c) { c.hidden = ui.mode !== 'ink'; c.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === (ui.inkc || 0))); } }
   updApPan();
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === ui.mode));
@@ -3333,7 +3417,7 @@ function draw() {
   if (!lOff('P')) (pl.pil || []).concat(ui.pilGhost || []).forEach(p => { const on = p === ui.pilGhost || (ui.sel && ui.sel.k === 'pil' && ui.sel.id === p.id) || inM('pil', p.id);
     s += `<polygon class="pil" points="${pilRing(p).map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' ')}" fill="${on ? 'var(--acc)' : 'var(--wP)'}" stroke="${on ? 'var(--acc)' : 'var(--wP)'}" stroke-width="1.2" stroke-linejoin="miter"/>`; });
   if (!lOff('S')) (pl.stairs || []).forEach(st => { if (ui.scGhost && ui.scGhost.id === st.id) return; s += stairSvg(st, (ui.sel && ui.sel.k === 's' && ui.sel.id === st.id) || inM('s', st.id), false); });
-  { const st = ui.placeSc === 'comp' && !ui.scGhost && scAperta(); if (st) { const T = ui.scT || {i:st.el.length - 1, g:false}; s += stairPrims(st).tr.filter(t => t.i === T.i && !!t.g === T.g && t.k < stP(st).n - 1).map(t => `<polygon points="${t.poly.map(q => SX(q[0]) + ',' + SY(q[1])).join(' ')}" fill="var(--acc)" fill-opacity=".16" pointer-events="none"/>`).join(''); } }
+  { const st = ui.placeSc === 'comp' && !ui.scGhost && scAperta(); if (st) { const T = scScelto(st); s += stairPrims(st).tr.filter(t => t.i === T.i && !!t.g === T.g && (t.g || t.k < stP(st).n - 1)).map(t => `<polygon points="${t.poly.map(q => SX(q[0]) + ',' + SY(q[1])).join(' ')}" fill="var(--acc)" fill-opacity=".16" pointer-events="none"/>`).join(''); } }
   if (ui.scGhost) s += stairSvg(ui.scGhost, false, true);
   // muri della selezione a finestra
   if (ui.sel && ui.sel.k === 'm') ui.sel.w.forEach(id => { const I = G.T.info.get(id); if (I) s += `<line x1="${X(I.a.x + (I.H ? 0 : I.o))}" y1="${Y(I.a.y + (I.H ? I.o : 0))}" x2="${X(I.b.x + (I.H ? 0 : I.o))}" y2="${Y(I.b.y + (I.H ? I.o : 0))}" stroke="var(--acc)" stroke-width="${Math.max(8, I.t * v.s)}" stroke-opacity="${selOp}" stroke-linecap="butt"/>`; });
@@ -3512,6 +3596,8 @@ function draw() {
   if (!lOff('O')) s += nordSvg(pl, ui.sel && ui.sel.k === 'nord');
   if (ui.ghost) s += ghostSvg(ui.ghost);
   s += '<g id="trk"></g><rect id="winr" x="0" y="0" width="0" height="0" style="display:none"/>';
+  { const st = ui.placeSc === 'comp' && !ui.scGhost ? scAperta() : ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id), C = ui.scP; if (C) { if (C.v.length) s += `<polyline points="${C.v.map(q => SX(q[0]) + ',' + SY(q[1])).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5"/>` + [C.v[0], C.v[C.v.length - 1]].map(q => `<circle cx="${SX(q[0])}" cy="${SY(q[1])}" r="6" fill="var(--cv)" stroke="var(--acc)" stroke-width="2"/>`).join('') + pdScritte(C.v, j => j === C.v.length - 1); }
+    else if (st && pdC(st)) s += stairPrims(st).tr.filter(t => t.g && st.el[t.i - 1].pi && (!st.el[t.i] || st.el[t.i].at)).map(t => { const e = stP(st).el[t.i - 1], G = pdVeri(e); return pdScritte(t.poly, j => pdAlz(G, j, e.b, true)); }).join(''); }
   s += `<polyline id="stroke" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points=""/>`;
   if (pl.cuore) s += Scrivi.sopra();
   s += flipSvg();
@@ -3597,7 +3683,7 @@ function bindCanvas() {
     if (ui.place) { apDrag = {tipo:ui.place, l:num((AP_KIND[ui.place] || DEF_AP[ui.place] || {l:'0,80'}).l), moved:true}; ui.ghost = ghostAt(p, apDrag.tipo, apDrag.l, null); draw(); return; }
     if (ui.placeSc && ui.apCat === 'scale' && ptrs.size === 1) { const hb = boxAt(p); if (hb) { boxTap = {hb, p}; if (e.pointerType !== 'mouse') e.preventDefault(); return; } }   // pannello aperto: le caselle si toccano lo stesso
     if (ui.placeSc === 'pil') { scDrag = {nuovo:true, pil:true}; ui.pilGhost = newPil(WX(p[0]), WY(p[1])); draw(); return; }
-    if (SC_PEN(ui.placeSc)) { if (ui.penSeen && e.pointerType === 'touch') { pan = {p, vx:ui.view.x, vy:ui.view.y, moved:false}; return; } scDrag = {nuovo:true, comp:true, p0:p}; return; }
+    if (SC_PEN(ui.placeSc)) { if (ui.penSeen && e.pointerType === 'touch') { pan = {p, vx:ui.view.x, vy:ui.view.y, moved:false}; return; } scDrag = {nuovo:true, comp:true, p0:p, pts:[p]}; return; }
     if (ui.placeSc) { scDrag = {nuovo:true}; ui.scGhost = newStair(TIPI_SC[ui.placeSc] ? ui.placeSc : 'dritta', WX(p[0]), WY(p[1])); draw(); return; }
     if (ui.mode !== 'draw' && ptrs.size === 1) { const q = dimAt(p); if (q) { dmDrag = {d:q.d, p0:p, o0:q.d.o, moved:false}; return; } }
     // modifica dei gradini: pallini sulle alzate (estremi e centro); dentro la scala il resto non la sposta
@@ -3632,6 +3718,7 @@ function bindCanvas() {
       if (!edDrag.moved) { pushUndo(); edDrag.moved = true; ui.stK = edDrag.k; } edMove(edDrag, p); draw(); return; }
     if (scDrag) {
       if (scDrag.nuovo && scDrag.pil) { ui.pilGhost = newPil(WX(p[0]), WY(p[1])); draw(); return; }
+      if (scDrag.comp && ui.scP) { const l = scDrag.pts[scDrag.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 2) { scDrag.pts.push(p); const s = $('#stroke'); if (s) s.setAttribute('points', scDrag.pts.map(z => z.join(',')).join(' ')); } return; }
       if (scDrag.comp) { ui.scGhost = Math.hypot(p[0] - scDrag.p0[0], p[1] - scDrag.p0[1]) < 14 && !scDrag.via ? null : ui.placeSc === 'comp' ? scTratto([WX(scDrag.p0[0]), WY(scDrag.p0[1])], [WX(p[0]), WY(p[1])]) : (scDrag.via = true, chTratto(scDrag, [WX(scDrag.p0[0]), WY(scDrag.p0[1])], [WX(p[0]), WY(p[1])])); draw(); scBar(); return; }
       if (scDrag.nuovo) { ui.scGhost = newStair(TIPI_SC[ui.placeSc] ? ui.placeSc : 'dritta', WX(p[0]), WY(p[1])); draw(); return; }
       const dx = p[0] - scDrag.p0[0], dy = p[1] - scDrag.p0[1];
@@ -3669,7 +3756,8 @@ function bindCanvas() {
       if (d.pil) { if (d.nuovo) { const q = ui.pilGhost; ui.pilGhost = null; ui.placeSc = false; updTools(); if (!q) return; pushUndo(); undemo(); snapStair(q); anchorStair(pl, q); (pl.pil = pl.pil || []).push(q); ui.sel = {k:'pil', id:q.id}; update(true); renderSide(); toast('Pilastro posato. Nel pannello scegli forma e misure; i pallini arancioni sono le distanze dai muri.'); return; }
         if (!d.moved) { ui.sel = {k:'pil', id:d.st.id}; draw(); renderSide(); return; }
         snapStair(d.st); anchorStair(pl, d.st, false); undemo(); update(true); return; }
-      if (d.comp) { const g = ui.scGhost; ui.scGhost = null; if (g) (g.tipo === 'comp' ? scPosa : chPosa)(g); else scTocca([WX(p[0]), WY(p[1])]); return; }
+      if (d.comp && ui.scP) { d.pts.push(p); pdTratto(d.pts); return; }
+      if (d.comp) { const g = ui.scGhost; ui.scGhost = null; if (!g && ui.placeSc === 'comp' && scAperta() && Math.hypot(p[0] - d.p0[0], p[1] - d.p0[1]) > 20) { toast('Da quella parte il pianerottolo non ha un bordo dritto da cui far partire la rampa.'); draw(); scBar(); return; } if (g) (g.tipo === 'comp' ? scPosa : chPosa)(g); else scTocca([WX(p[0]), WY(p[1])]); return; }
       if (d.nuovo) { const st = ui.scGhost; ui.scGhost = null; if (ui.apCat !== 'scale') ui.placeSc = false; updTools(); if (!st) return; pushUndo(); undemo(); snapStair(st); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); update(true); toast(st.tipo === 'lift' ? 'Ascensore posato. Con «Seleziona» toccalo per le misure del vano e per girare la porta.' : 'Scala posata. Con «Seleziona» toccala per tipo, verso e misure.'); return; }
       if (!d.moved) { ui.sel = {k:'s', id:d.st.id}; draw(); renderSide(); return; }
       pl.walls.forEach(w => (w.ap || []).forEach(ap => { if (ap.sc === d.st.id && pl.cuore) pl.cuore.par = pl.cuore.par.filter(p => p.a.ap !== ap.cu && p.b.ap !== ap.cu); else if (ap.sc === d.st.id && ap.pos) { delete ap.pos; ap.dp = true; } }));
@@ -5277,7 +5365,8 @@ document.addEventListener('click', e => {
   if (e.target.closest('#appan #bAlli')) { if (ui.alli) { ui.alli = null; toast('Allineamento annullato.'); } else { ui.alli = {a:null}; toast('Tocca uno spigolo dei muri di questo piano, poi lo stesso spigolo sulla sagoma.'); } updApPan(); draw(); return; }
   if (e.target.closest('#appan [data-apx]')) { panClose(); ui.ghost = null; ui.scGhost = null; updTools(); draw(); return; }
   const pk = e.target.closest('#appan [data-ap]'); if (pk) { panPick(pk.dataset.ap); (ui.apLast = ui.apLast || {})[ui.apCat] = pk.dataset.ap; ui.ghost = null; updTools(); draw(); panToast(); return; }
-  const sb = e.target.closest('#scbar [data-scb]'); if (sb) { const st = scAperta(), k = sb.dataset.scb; if (!st) return; const ch = st.tipo === 'chiocciola', T = ch ? null : ui.scT && st.el[ui.scT.i] ? ui.scT : {i:st.el.length - 1, g:false};
+  const sb = e.target.closest('#scbar [data-scb]'); if (sb) { const st = scAperta(), k = sb.dataset.scb; if (!st) return; const ch = st.tipo === 'chiocciola', T = ch ? null : scScelto(st);
+    if (k[0] === 'p') { if (k === 'pc') return pdChiudi(); if (k === 'pv') return pdTogli(); ui.scP = k === 'p' ? {v:[]} : null; draw(); scBar(); if (ui.scP) toast('Parti da un capo dell\'ultima alzata e disegna il contorno. Si chiude quando arrivi all\'altro capo.' + (ui.view.s < 100 ? ' Per i lati corti ingrandisci con due dita.' : '')); return; }
     if (k === '+' || k === '-') { const d = k === '+' ? 1 : -1, n = stP(st).n + d; if (!ch) scPiu(st, T.i, T.g, d); else if (n >= 3 && n <= 60) chCambia(st, {n:String(n)}); } else if (k === 'x') scTogli(st);
     else { if (ui.apCat === 'scale') panClose(); ui.placeSc = false; ui.mode = 'select'; updTools(); ui.sel = k === 'm' ? {k:'s', id:st.id} : null; draw(); renderSide(); } return; }
   if (e.target.closest('#scbar')) return;
@@ -5464,7 +5553,9 @@ document.addEventListener('input', e => {
     const A = t.dataset.sk === 'pa' ? [pr.la[0] + u[0] * v, pr.la[1] + u[1] * v] : r.la, B = t.dataset.sk === 'pb' ? [pr.lb[0] + u[0] * v, pr.lb[1] + u[1] * v] : r.lb;
     ed[ui.stK] = [A[0], A[1], B[0], B[1]].map(r4); edSync(sc); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); }
   else if (t.dataset.pi) { const p = ui.sel && ui.sel.k === 'pil' && (pl.pil || []).find(x => x.id === ui.sel.id); if (!p) return; undemo(); p[t.dataset.pi] = t.value; update(false); if (t.dataset.re !== undefined) renderSide(); }
-  else if (t.dataset.sci) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id), [i, f] = t.dataset.sci.split(':'); if (!sc || !sc.el || !sc.el[i]) return; const com = JSON.parse(JSON.stringify(sc)), chC = f === 'b' && chCom(sc); undemo(); sc.el[i][f] = t.value; delete sc.ed; if (chC) { linkedStairs(sc).forEach(o => { o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; }); chAssetta(sc, chC); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); return; } scFermo(com, sc); anchorStair(pl, sc); linkedStairs(sc).forEach(o => { const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; scFermo(c, o); }); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); }
+  else if (t.dataset.sci) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id), [i, f] = t.dataset.sci.split(':'); if (!sc || !sc.el || !sc.el[i]) return; const com = JSON.parse(JSON.stringify(sc)), chC = (f === 'b' || pdC(sc)) && chCom(sc); undemo();
+    if (f[0] === 'l') { const j = +f.slice(1), v = num(t.value); if (!t.pd) { const p = stairPrims(sc).tr.find(t => t.g && t.i === +i + 1).poly; t.pd = JSON.stringify([sc.el[i], p.map((a, k) => pdMuro(a, p[(k + 1) % p.length]))]); } const [e0, fermi] = JSON.parse(t.pd); sc.el[i] = e0; if (v > 0 && !pdScrivi(sc, +i, j, v, fermi)) toast('Con questa misura il pianerottolo si stacca dalla rampa: controllala.'); else if (v > 0) sc.el[i].pm[j] = t.value; else if (sc.el[i].pm) delete sc.el[i].pm[j]; }
+    else if (f === 'q') sc.el[i].at.q = Math.max(0, num(t.value) || 0); else sc.el[i][f] = t.value; delete sc.ed; if (chC) { linkedStairs(sc).forEach(o => { o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; }); chAssetta(sc, chC); update(false); if (pdC(sc)) pdGrigi(sc); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); return; } scFermo(com, sc); anchorStair(pl, sc); linkedStairs(sc).forEach(o => { const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; scFermo(c, o); }); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); }
   else if (t.dataset.st) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id); if (!sc) return; undemo();
     const f = t.dataset.st, chC = (sc.el ? f === 'b' : sc.tipo === 'chiocciola' && ['D', 'ang', 'n', 'mano'].includes(f)) && chCom(sc); sc[f] = t.type === 'checkbox' ? t.checked : t.value;
     if (f === 'tipo' && sc.ed && Object.keys(sc.ed).length) { delete sc.ed; edSync(sc); ui.stEd = null; ui.stK = null; toast('Cambiato il tipo: i gradini ritoccati sono tornati alla forma automatica (Annulla per riaverli).'); }
@@ -5474,7 +5565,7 @@ document.addEventListener('input', e => {
     if (chC) chAssetta(sc, chC);
     if (['nA', 'aA', 'n1A', 'naA', 'HA'].includes(f)) { const d = on(-1); if (d) d[f.slice(0, -1)] = sc[f]; }
     if (f === 'dir' && sc.dir === 'inter' && !sc.nA) { const d = on(-1); Object.assign(sc, d ? {nA:d.n, aA:d.a, n1A:d.n1, naA:d.na || '', HA:d.H || ''} : {nA:sc.n, aA:sc.a, n1A:sc.n1, naA:sc.na || '', HA:sc.H || ''}); }
-    if (t.hasAttribute('data-re')) update(true); else { update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc);
+    if (t.hasAttribute('data-re')) update(true); else { update(false); if (pdC(sc)) pdGrigi(sc); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc);
       const PH = stPh(sc); document.querySelectorAll('#side input[data-st]').forEach(i => { if (PH[i.dataset.st] != null) i.placeholder = PH[i.dataset.st]; });
       const gI = $('#stG'); if (gI && f !== 'g') { const on = num(sc.pianL) > 0; gI.disabled = on; gI.value = on ? f2(stP(sc).gU) : (sc.g || ''); } } }
   else if (t.dataset.n) { const n = (pl.notes || []).find(x => ui.sel && x.id === ui.sel.id); if (!n) return; n.t = t.value; draw(); save(); }
