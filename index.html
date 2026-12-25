@@ -2197,7 +2197,7 @@ function pinFrom(pl, pt) {
 }
 function pinPos(pl, f) {
   if (f.room) { const rec = (pl.rooms || []).find(r => r.id === f.room), cc = rec && G.comps[rec._c];
-    if (cc) { const b = cc.bbox; return [b[0] + f.u * (b[2] - b[0]), b[1] + f.v * (b[3] - b[1])]; } }
+    if (cc && isFinite(f.u) && isFinite(f.v)) { const b = cc.bbox; return [b[0] + f.u * (b[2] - b[0]), b[1] + f.v * (b[3] - b[1])]; } }
   return f.x != null ? [f.x, f.y] : null;
 }
 const fRoom = f => { if (!f.room) return ''; for (const pp of R.piani) { const r = (pp.rooms || []).find(x => x.id === f.room); if (r) return r.nome || ''; } return ''; };
@@ -5334,9 +5334,9 @@ function schedaPiante(pagina) {
         const m = document.createElement('div'); m.innerHTML = p.svg; T.box.replaceChildren(m); const O = m.firstChild.getBoundingClientRect(), E = [1e9, 1e9, -1e9, -1e9];
         m.querySelectorAll('line,rect,circle,path,polygon,polyline,text').forEach(e => { const r = e.getBoundingClientRect(); if (!r.width && !r.height) return; E[0] = Math.min(E[0], r.left - O.left); E[1] = Math.min(E[1], r.top - O.top); E[2] = Math.max(E[2], r.right - O.left); E[3] = Math.max(E[3], r.bottom - O.top); });
         const w = Math.ceil(E[2] - E[0] + 8), h = Math.ceil(E[3] - E[1] + 8);
-        const f = ['A4', ...(den > 75 ? ['A3'] : [])].flatMap(k => [[k, ...FOGLI[k]], [k, FOGLI[k][1], FOGLI[k][0]]]).find(([k, W, H]) => { const t = document.createElement('template'); t.innerHTML = pagina({...p, svg:'', foglio:k, W, H}, i); T.box.replaceChildren(); T.metti(t.content.firstElementChild); const a = T.box.querySelector('.spl'); return w <= a.clientWidth && h <= a.clientHeight; });
-        if (!f) continue;
-        p.svg = p.svg.replace(/^<svg[^>]*>/, `<svg viewBox="${E[0] - 4} ${E[1] - 4} ${w} ${h}" width="${w}" height="${h}">`); [p.foglio, p.W, p.H] = f; out.push(p); break;
+        const f = ['A4', ...(den > 75 ? ['A3'] : [])].flatMap(k => [[k, ...FOGLI[k]], [k, FOGLI[k][1], FOGLI[k][0]]]).find(([k, W, H]) => { const t = document.createElement('template'); t.innerHTML = pagina({...p, svg:'', foglio:k, W, H}, i); T.box.replaceChildren(); T.metti(t.content.firstElementChild); const a = T.box.querySelector('.spl'); p.k = Math.min(1, a.clientWidth / w, a.clientHeight / h); return p.k === 1 || den === 5000; });   // un segno rimasto lontanissimo: il piano si rimpicciolisce, non si perde mai
+        if (!f) continue; if (p.k < 1) p.vera = false;
+        p.svg = p.svg.replace(/^<svg[^>]*>/, `<svg viewBox="${E[0] - 4} ${E[1] - 4} ${w} ${h}" width="${w * p.k}" height="${h * p.k}">`); [p.foglio, p.W, p.H] = f; out.push(p); break;
       }
     });
   } finally { T.via(); ui.perScheda = false; R.cur = keep.cur; R.vrot = keep.vrot; ui.sel = keep.sel; ui.view = keep.view; ui.labels = keep.lab; ui.apCat = keep.ap; ui.mode = keep.mode; tab = keep.tab; recompute(); render(); }

@@ -1,6 +1,6 @@
 Xo: true
-pagine: ["spg: Dati della X, Pianta — Piano terra","stab: Piano terra, AX, Porte e Xe, Note","spg: Pianta — Piano primo","stab: Piano primo, AX, Porte e Xe","spg: Foto","spg: Foto (segue)"]
-dati: ["Nome / XEsempio","IXoVia di Prova 1, TXo","Data del X15/11/2026","FX","PXla345","SXno2","Piani XiPiano terra, Piano primo, SXto"]
+pagine: ["spg: Pianta — Piano terra · scala 1:75","stab: Piano terra, AX, Porte e Xe, Note","spg: Pianta — Piano primo · scala 1:75","stab: Piano primo, AX, Porte e Xe","spg: Foto","spg: Foto (segue)"]
+dati: []
 Xzione: "Studio Tecnico Geom. Cosenza Franco"
 muri: [true,true]
 idDoppi: 0

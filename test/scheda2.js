@@ -22,11 +22,10 @@ const { chromium } = require('playwright');
     await foto('#777', 4, R.piani[0].id, null, ''); await foto('#a3a', 5, 'p2', null, 'balcone');
     R.cur = 1; tab = 'calc'; ui.sel = null; render();
     const prima = {cur:R.cur, tab};
-    window.print = () => { window.__stampato = true; };   // niente finestra di stampa nella prova
-    await stampaScheda();
-    const el = $('#scheda'), pg = [...el.querySelectorAll('.spg, .stab')];
+    await stampaScheda(); const el = document.createElement('div'); el.id = 'scheda'; el.innerHTML = await schedaHTML(); document.body.append(el); await Promise.all([...el.querySelectorAll('img')].map(i => i.decode()));
+    const pg = [...el.querySelectorAll('.spg, .stab')];
     const tabella = (x, h) => { const t = [...x.querySelectorAll('h2')].find(e => e.textContent === h); return t ? [...t.nextElementSibling.querySelectorAll('tr')].map(r => [...r.children].map(c => c.textContent.trim()).join(' | ')) : null; };
-    return {stampato:!!window.__stampato, pagine:pg.map(x => x.className + ': ' + [...x.querySelectorAll('h2')].map(h => h.textContent).join(', ')),
+    return {stampato:/Salvato in Download/.test($('#toast').textContent), pagine:pg.map(x => x.className + ': ' + [...x.querySelectorAll('h2')].map(h => h.textContent).join(', ')),
       dati:[...pg[0].querySelectorAll('tr')].map(t => t.textContent.trim().replace(/\s+/g, ' ')),
       intestazione:pg[1].querySelector('.sst').textContent.split('\n')[0],
       muri:[...el.querySelectorAll('.spl svg')].map(x => x.querySelectorAll('path').length > 10), idDoppi:el.querySelectorAll('[id]').length,

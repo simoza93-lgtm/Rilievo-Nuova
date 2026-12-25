@@ -43,7 +43,7 @@ const pulisci = n => n.replace(/\d{4}-\d\d-\d\d/, 'DATA').replace(/_[a-z0-9]{5,7
   const V = voci(fs.readFileSync(zip));
   console.log('file:', pulisci(d.suggestedFilename()), '| scaricati:', n); console.log('dentro:', Object.keys(V).map(pulisci).join(' ; '));
   const pdf = V['scheda.pdf'].toString('latin1'); console.log('pdf:', pdf.slice(0, 8), 'pagine >= 6:', (pdf.match(/\/Type\/Page\//g) || []).length >= 6);
-  let da = 0; for (let i = 1; i <= 12; i++) { const k = V['scheda.pdf'].indexOf('DCTDecode', da); if (k < 0) break; const a = V['scheda.pdf'].indexOf('stream\n', k) + 7, z = V['scheda.pdf'].indexOf('\nendstream', a); fs.writeFileSync(path.join(OUT, 'pacchetto-pag' + i + '.jpg'), V['scheda.pdf'].slice(a, z)); da = z; }
+  console.log('foto nel pdf:', (pdf.match(/DCTDecode/g) || []).length); let da = 0; for (let i = 1; i <= 12; i++) { const k = V['scheda.pdf'].indexOf('DCTDecode', da); if (k < 0) break; const a = V['scheda.pdf'].indexOf('stream\n', k) + 7, z = V['scheda.pdf'].indexOf('\nendstream', a); fs.writeFileSync(path.join(OUT, 'pacchetto-pag' + i + '.jpg'), V['scheda.pdf'].slice(a, z)); da = z; }
   console.log('script con muri:', Object.keys(V).filter(k => k.endsWith('.scr')).every(k => /_.PLINE|_.LINE/.test(V[k].toString())));
   console.log('csv:', V['foto/didascalie.csv'].toString().split('\r\n').length - 2, 'foto');
   const stato = () => p.evaluate(async () => 'rilievi ' + arcIndex().length + ' | da esportare ' + arcIndex().find(x => x.id === 'pacco').unexp + ' | foto originali ' + (await fList('pacco')).length + ' | sfondo originale ' + !!(await bgGet('sfondo1')));
