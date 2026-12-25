@@ -5,7 +5,7 @@
 // come una finestra (dente, tramezzo nuovo, misure): dopo ogni modifica si sa da solo su quale pezzo di muro è finito.
 const Ponte = (() => {
   const C = Cuore;
-  let S = null, persi = [], mossi = new Map();
+  let S = null, persi = [], mossi = new Map(), nuovi = new Set(), fermi = new Set();
   const A = (pl, p) => [p[0] - pl.cuo[0], -p[1] - pl.cuo[1]];   // cuore: y verso il basso · app: y verso l'alto
   const veri = st => st.ap.filter(o => !o.seg), lung = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   // punto di un nodo: dove si incontrano le sue linee; se ne arrivano tre comandano gli obliqui (i dritti hanno la loro posizione in w.ca)
@@ -27,7 +27,7 @@ const Ponte = (() => {
     S.rooms.forEach(r => { if (!st.mis.some(m => m.rim && !m.persa && m.st === r.nome)) return; r.lati.forEach(l => { l.det = S.fis(() => C.val(S.M, S.u, l.m)); l.L = C.dist(l.P, l.Q); }); r.area = C.area(r.P) - r.buchi.reduce((s, b) => s + b.area, 0); });
     const {M, u} = S, seg = new Map(st.ap.filter(o => o.seg).map(o => [o.seg, o]));
     // muri: il segnaposto dice quale pezzo eredita il muro dell'app; i pezzi nuovi prendono tipo e altezza dal muro da cui vengono
-    const N0 = new Map(pl.nodes.map(n => [n.id, n])), diK = M.W.map(() => null), nuovo = new Set();
+    const N0 = new Map(pl.nodes.map(n => [n.id, n])), diK = M.W.map(() => null), nuovo = nuovi = new Set();
     pl.walls.forEach(w => { const o = seg.get('w:' + w.id); if (o && o.k >= 0 && !diK[o.k]) diK[o.k] = w; });
     M.W.forEach((w, k) => { if (diK[k]) return; const f = !w.j && pl.walls.find(x => x.cid === w.id); nuovo.add(k);
       diK[k] = {id: uid(), a: '', b: '', tipo: f ? f.tipo : w.t, sp: f ? f.sp : '', h: f ? f.h : '', mis: '', rif: 'int', ap: []}; });
@@ -62,7 +62,7 @@ const Ponte = (() => {
     const o = orgOf(pl); pl.org = {x: r4(o[0] + mx), y: r4(o[1] + my)};
     (pl.rooms || []).forEach(r => { r.px -= mx; r.py -= my; }); [...(pl.notes || []), ...(pl.stairs || []), ...(pl.pil || []), ...(pl.dims || []).flatMap(d => [d.a, d.b])].forEach(g);
     (pl.ink || []).forEach(k => { k.pts = k.pts.map(q => [r4(q[0] - mx), r4(q[1] - my), ...q.slice(2)]); }); if (pl.nord) g(pl.nord); if (pl.bg) { pl.bg.ox = r4(pl.bg.ox - mx); pl.bg.oy = r4(pl.bg.oy - my); }
-    pl.cuore.ap.forEach(o => { if (o.v) { o.v = [r4(o.v[0] - mx), r4(o.v[1] - my)]; } }); if (pl === piano()) { ui.view.x -= mx; ui.view.y -= my; } }
+    pl.cuore.ap.forEach(o => { if (o.v) { o.v = [r4(o.v[0] - mx), r4(o.v[1] - my)]; } if (o.o) o.o = [r4(o.o[0] - mx), r4(o.o[1] - my)]; }); if (pl === piano()) { ui.view.x -= mx; ui.view.y -= my; } }
 
   /* ---- note e disegni a mano seguono la stanza in cui sono: la nota rispetto alle pareti più vicine di quella stanza,
      i tratti della stessa stanza tutti insieme, così un disegno non si deforma ---- */
@@ -70,7 +70,8 @@ const Ponte = (() => {
     (pl.ink || []).forEach(k => { const b = largo([k]), s = dove((b[0] + b[2]) / 2, (b[1] + b[3]) / 2); if (!m.has(s)) m.set(s, []); m.get(s).push(k); });
     return [...(pl.notes || []).map(n => ({s: ['n:' + n.id, dove(num(n.x), num(n.y))], n})), ...[...m].map(([s, ink]) => ({s: [s], ink}))]; }
   const largo = ink => { const x = ink.flatMap(k => k.pts.map(q => q[0])), y = ink.flatMap(k => k.pts.map(q => q[1])); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
-  function segui(pl, seg, gr) { const T = topo(pl); gr.forEach(g => { const s = g.s.find(s => seg.has(s + ':1')), z = ['1', '2'].map(e => seg.get(s + ':' + e)).filter(c => c && c.k >= 0); if (!z.length) return;
+  function segui(pl, seg, gr) { const T = topo(pl); fermi = new Set(); gr.forEach(g => { const s = g.s.find(s => seg.has(s + ':1') || seg.has(s + ':2')), z = ['1', '2'].map(e => seg.get(s + ':' + e)).filter(c => c && c.k >= 0); if (!z.length) return;
+    const p = g.n ? [num(g.n.x), num(g.n.y)] : largo(g.ink); if (z[0].o && lung(z[0].o, p) < .0015) fermi.add(s);   // non l'ha spostata la mano
     const f = z.map(c => faccia(T, pl.walls[c.k], c.s)); let d = [0, 0];
     if (z[0].sp) { const q = f[1] && C.inc(f[0], f[1]); if (q) d = [q[0] - z[0].v[0], q[1] - z[0].v[1]]; } else z.forEach((c, j) => { const i = c.ax === 'x' ? 0 : 1; if (!pl.walls[c.k].obl) d[i] = f[j].d - c.v[i]; });
     if (g.n) { g.n.x = r4(num(g.n.x) + d[0]); g.n.y = r4(num(g.n.y) + d[1]); } else g.ink.forEach(k => { k.pts = k.pts.map(q => [r4(q[0] + d[0]), r4(q[1] + d[1]), ...q.slice(2)]); }); }); }
@@ -117,7 +118,7 @@ const Ponte = (() => {
     st.par.forEach(p => { if (!p.persa && !p.q && !fatte.has(p)) persi.push('parziale ' + fN(p.v)); }); return ch; }
 
   /* ---- a disegno finito: m² del cuore, nomi, e segnaposto rimessi per la prossima modifica ---- */
-  function dopo(pl) { const st = pl.cuore, {M} = S, T = G.T; st.ap = veri(st); let id = Math.max(0, ...st.ap.map(o => o.id || 0));
+  function dopo(pl) { const st = pl.cuore, {M} = S, T = G.T, prec = new Map(st.ap.filter(o => o.seg).map(o => [o.seg, o])), casa = []; st.ap = veri(st); let id = Math.max(0, ...st.ap.map(o => o.id || 0));
     S.rooms.forEach(r => { const i = G.compAt(...A(pl, r.c)), c = G.comps[i], z = (pl.rooms || []).find(z => z._c === i); if (!c || !z) { persi.push('stanza ' + r.nome); return; } c.area = r.area; c.det = r.ok; z.nome = z.cn = r.nome; });
     Object.keys(pl.fm).forEach(k => { if (!G.runs.some(r => r.key === k)) persi.push('misura ' + pl.fm[k]); });
     // f = punto lungo il muro dell'app (0 = nodo a), mai sugli estremi: lì il segnaposto potrebbe finire sul muro accanto
@@ -129,12 +130,14 @@ const Ponte = (() => {
         [1, -1].forEach(sd => { const f = faccia(T, w, sd); if (st !== undefined) { const m = [I.a.x + u[0] * I.len / 2, I.a.y + u[1] * I.len / 2], q = f.d + sd * .03 - m[0] * n[0] - m[1] * n[1]; if (G.compAt(m[0] + n[0] * q, m[1] + n[1] * q) !== st) return; }
           [0, 1].forEach(e => { const p = e ? [b[2], b[3]] : [b[0], b[1]], d = p[0] * f.n[0] + p[1] * f.n[1] - f.d; cand.push({k, s: sd, e, gap, dd: Math.abs(d), pt: Math.abs(d) + 2 * gap - 1e-3 * sov, f: (lo + hi) / 2 / I.len, fc: f, ax: I.obl ? null : I.H ? 'y' : 'x'}); }); }); });
       return cand.sort((a, b) => a.pt - b.pt); };
-    const assi = cand => ['x', 'y'].map(ax => cand.find(c => c.ax === ax)).filter(Boolean);
+    // chi non è stato spostato a mano resta riferito ai muri di prima, se non ne è nato uno più vicino; chi ha perso il suo muro (cancellato) va con gli altri che l'hanno perso ed erano lì accanto (1 m)
+    const assi = (cand, s, fermo, b) => { const pr = fermo ? ['1', '2'].map(e => prec.get(s + ':' + e)).filter(c => c && c.k >= 0) : []; return ['x', 'y'].map(ax => { const c = cand.find(c => c.ax === ax), stesso = q => cand.find(c => c.ax === ax && c.k === q.k && c.s === q.s); if (!c || !pr.length || nuovi.has(c.k)) return c;
+      const p = pr.find(p => p.ax === ax); if (p) return stesso(p) || c; const i = ax === 'x' ? 0 : 1, v = casa.find(z => z.ax === ax && Math.max(z.b[i] - b[i + 2], b[i] - z.b[i + 2]) < 1), q = v && stesso(v.c); if (q) return q; casa.push({ax, b, c}); return c; }).filter(Boolean); };
     lista(pl).forEach(([s, o]) => { const v = [num(o.x), num(o.y)], cand = facce(ingombro(s, o)); let due = null;
       if (s[0] === 'q') { const c = cand.filter(c => c.dd < 0.01 && c.gap < 0.6).sort((a, b) => a.gap - b.gap), y = c[0] && c.find(x => C.inc(c[0].fc, x.fc)); if (y) due = [c[0], y]; }
-      const sp = !!due; (due || assi(cand)).forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, Object.assign({v, s: c.s, e: c.e}, sp ? {sp: 1} : {ax: c.ax, d: r4(v[c.ax === 'x' ? 0 : 1] - c.fc.d)}))); });
+      const sp = !!due; (due || assi(cand, s, mossi.has(s), ingombro(s, o))).forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, Object.assign({v, s: c.s, e: c.e}, sp ? {sp: 1} : {ax: c.ax, d: r4(v[c.ax === 'x' ? 0 : 1] - c.fc.d)}))); });
     // note e stanze: basta ricordare dove stanno ora le due pareti di riferimento (o il loro spigolo, se la stanza è obliqua: mai due pareti quasi parallele, si incrociano lontanissimo)
-    const ricorda = (s, b, st) => { const cand = facce(b, st), due = assi(cand); if (due.length === 2 || !cand[0]) { due.forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, {ax: c.ax, s: c.s, v: [r4(c.fc.d), r4(c.fc.d)]})); return; }
+    const ricorda = (s, b, st) => { const cand = facce(b, st), due = assi(cand, s, fermi.has(s), b), o = [r4(b[0]), r4(b[1])]; if (due.length === 2 || !cand[0]) { due.forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, {o, ax: c.ax, s: c.s, v: [r4(c.fc.d), r4(c.fc.d)]})); return; }
       const n = cand[0].fc.n, y = cand.find(x => Math.abs(n[0] * x.fc.n[1] - n[1] * x.fc.n[0]) > .35), q = y && C.inc(cand[0].fc, y.fc); if (q) [cand[0], y].forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, {sp: 1, s: c.s, v: q.map(r4)})); };
     const inch = new Map(gruppi(pl).filter(g => g.ink).map(g => [g.s[0], largo(g.ink)])), stz = (x, y) => { const i = G.compAt(x, y); return i < 0 ? undefined : i; };
     (pl.notes || []).forEach(n => { const x = num(n.x), y = num(n.y); ricorda('n:' + n.id, [x, y, x, y], stz(x, y)); });
