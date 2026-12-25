@@ -2220,6 +2220,7 @@ function fotoOrder() {
   return (ui.fotos || []).slice().sort((a, b) => (fPiano(a) - fPiano(b)) || fRoom(a).localeCompare(fRoom(b)) || (a.data < b.data ? -1 : 1));
 }
 async function addFotos(files, pt) {
+  ui.nuovo = null;   // subito: il rilievo non è più vuoto anche se la foto sta ancora arrivando
   undemo(); if (!R.id) R.id = uid();
   const pl = piano(); let n = 0;
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
@@ -2766,12 +2767,12 @@ const livPag = t => { let n = 0; while (GENITORE[t]) { t = GENITORE[t]; n++; } r
 function storia() { if (ui.perScheda) return; try { let n = (history.state && history.state.liv) || 0; while (n < livPag(tab)) history.pushState({liv:++n}, ''); } catch (e) {} }
 function lascia(a) {
   if (ui.full) setFull(false); closeInline(true); Scrivi.via(); closeFly(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (ui.fview) closeFoto();
-  // «Nuovo» abbandonato senza scrivere né disegnare niente: non resta un rilievo vuoto nell'elenco
-  if (tab === 'nuovo' && a === 'home' && ui.nuovo && ui.nuovo.id === R.id && firmaRil(R) === ui.nuovo.firma) { clearTimeout(tSave); arcDel(R.id); R = load() || vuoto(); ui.fotos = null; }
+  // «Nuovo» abbandonato senza scrivere né disegnare niente, anche passando dalla pianta: non resta un rilievo vuoto nell'elenco (foto e sfondi azzerano ui.nuovo appena scelti)
+  if (a === 'home' && ui.nuovo && ui.nuovo.id === R.id && firmaRil(R) === ui.nuovo.firma) { clearTimeout(tSave); arcDel(R.id); R = load() || vuoto(); ui.undo = []; ui.redo = []; ui.fitted = false; ui.fotos = null; }
   clearTimeout(tSave); if (!R.demo) arcPut(R);   // il menu e la pagina del rilievo leggono quello che è salvato
   ui.sel = null;
 }
-const firmaRil = r => JSON.stringify(Object.assign({}, r, {mod:0}));
+const firmaRil = r => JSON.stringify(Object.assign({}, r, {mod:0, vrot:0}));
 function vai(t) { lascia(t); tab = t; render(); window.scrollTo(0, 0); }
 function indietro() {
   if (!GENITORE[tab]) return;
@@ -4310,7 +4311,7 @@ function bgSvg(pl) {
   return `<g transform="translate(${SX(bg.ox)} ${SY(bg.oy)}) rotate(${bg.rot}) scale(${k})" opacity="${bg.op}" style="pointer-events:none"><image href="${url}" x="0" y="0" width="${bg.pw}" height="${bg.ph}"/>${sel ? `<rect x="0" y="0" width="${bg.pw}" height="${bg.ph}" fill="none" stroke="var(--acc)" stroke-width="${2 / k}" stroke-dasharray="${8 / k} ${5 / k}"/>` : ''}</g>`;
 }
 async function bgLoad(file) {
-  if (!file) return; const pl = piano();
+  if (!file) return; const pl = piano(); ui.nuovo = null;   // non è più vuoto, anche se lo sfondo sta ancora arrivando
   try {
     const img = await createImageBitmap(file), MAX = 3200, f = Math.min(1, MAX / Math.max(img.width, img.height));
     const cv = document.createElement('canvas'); cv.width = Math.round(img.width * f); cv.height = Math.round(img.height * f);
