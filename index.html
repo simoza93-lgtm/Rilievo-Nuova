@@ -2091,7 +2091,7 @@ function scPosa(g) { const pl = piano(), st = scAperta(); if (st) scCambia(st, s
   ui.scT = {i:g.el.length - 1, g:false}; draw(); scBar(); }
 // tocco: sceglie una rampa o un pianerottolo (anche di un'altra scala dello stesso tipo, che si riapre)
 function scTocca(w) { const L = (piano().stairs || []).filter(s => s.tipo === ui.placeSc).sort((a, b) => (b.id === ui.scO) - (a.id === ui.scO));
-  for (const s of L) { const t = stairPrims(s).tr.find(t => Cuore.dentro(w, t.poly)); if (t) { ui.scO = s.id; ui.scT = {i:t.i, g:!!t.g}; break; } } draw(); scBar(); }
+  for (const s of L) { const t = stairPrims(s).tr.find(t => Cuore.dentro(w, t.poly)); if (t) { ui.scO = s.id; ui.scT = {i:t.i, g:!!t.g}; break; } } draw(); scBar(); if (!scAperta()) panToast(); }
 function scPiu(st, i, g, d) { const e = st.el[i]; if (g) { const w = e.w || 1, z = d > 0 ? (w === 1 ? 2 : w + 1) : w === 2 ? 1 : w - 1; if (e.g === 'su' || z < 1 || z > (e.g[0] === 'U' ? 10 : 6)) return; scCambia(st, s => { s.el[i].w = z; }); }
   else if (e.m + d >= 1 && e.m + d <= 40) scCambia(st, s => { s.el[i].m = e.m + d; }); }
 const scConta = (e, g) => g ? (e.w > 1 ? e.w + ' gradini' : 'piano') : e.m + (e.m === 1 ? ' alzata' : ' alzate');
