@@ -5392,7 +5392,7 @@ async function schedaHTML() {
 async function stampaScheda() {
   if (ui.esporta) return; ui.esporta = true;
   try { velo('Preparo la scheda…'); await loadFotos(true);   // le foto servono anche ai segnaposto in pianta
-    const nome = `${fileBase()}_scheda_${today()}.pdf`; saveBlob(nome, await schedaPDF(velo)); toast('Salvato in Download: ' + nome); }
+    const nome = `${fileBase()}_scheda_${today()}.pdf`; const b = await schedaPDF(velo); saveBlob(nome, b); toast('Salvato in Download: ' + nome); if (b.saltati.length) alert(`Scheda salvata, ma ${b.saltati.length} segni del disegno non ci sono: controllala.`); }
   catch (e) { alert('Scheda PDF non creata: ' + (e && e.message || e)); }
   finally { velo(null); ui.esporta = false; }
 }

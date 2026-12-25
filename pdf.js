@@ -42,7 +42,7 @@ const Pdf = (() => {
     const M = el => { const m = el.getScreenCTM(); return [m.a, m.b, m.c, m.d, m.e - O.left, m.f - O.top].map(n).join(' ') + ' cm'; }, num = (el, a) => el[a].baseVal.value;
     function forma(el, a) {
       const cs = getComputedStyle(el), t = el.localName; if (cs.display === 'none' || cs.visibility === 'hidden' || ['title', 'defs', 'pattern', 'style'].includes(t)) return; a *= +cs.opacity;
-      if (t === 'g' || t === 'svg') { [...el.children].forEach(c => forma(c, a)); return; }
+      if (t === 'g' || t === 'svg') { [...el.children].forEach(c => { const k = out.length; try { forma(c, a); } catch (e) { out.length = k; d.saltati.push(e.message); } }); return; }   // un segno che non si sa ricopiare non blocca la scheda: si salta e lo si dice
       if (t === 'image') { w('q', M(el)); opaco(a, a); immagine(el.href.baseVal, num(el, 'x'), num(el, 'y'), num(el, 'width'), num(el, 'height')); w('Q'); return; }
       const f = colore(cs.fill), s = colore(cs.stroke), sw = parseFloat(cs.strokeWidth);
       if (t === 'text') { w('q', M(el)); let k = 0; const giu = p => p.childNodes.forEach(c => { if (c.nodeType === 1) { if (c.localName !== 'tspan') throw Error('testo con ' + c.localName); return giu(c); } if (c.nodeType !== 3) return; const q = getComputedStyle(p), v = c.data.replace(/\s+/g, ' '); if (!v.trim() || !el.getNumberOfChars()) return;
@@ -78,18 +78,19 @@ const Pdf = (() => {
   }
 
   const stringa = t => Uint8Array.from(t, c => c.charCodeAt(0)), comprimi = async t => new Uint8Array(await new Response(new Blob([stringa(t)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  const VUOTA = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
   // le immagini entrano come JPEG a colori: si ridisegnano solo se non lo sono già
   async function jpeg(src) { const im = new Image(); im.src = src; await im.decode(); let b = await (await fetch(src)).blob(); if (b.type !== 'image/jpeg') { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0); b = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)); } return {b: new Uint8Array(await b.arrayBuffer()), w: im.naturalWidth, h: im.naturalHeight}; }
   async function fai(pagine, dici = () => 0) {
-    const d = {op: [], img: []}, fogli = []; for (const [i, P] of pagine.entries()) { dici(`Scheda PDF: pagina ${i + 1} di ${pagine.length}…`); await new Promise(r => setTimeout(r)); fogli.push(foglio(P, d)); }
+    const d = {op: [], img: [], saltati: []}, fogli = []; for (const [i, P] of pagine.entries()) { dici(`Scheda PDF: pagina ${i + 1} di ${pagine.length}…`); await new Promise(r => setTimeout(r)); fogli.push(foglio(P, d)); }
     const parti = [], pos = []; let q = 0; const add = x => { const b = typeof x === 'string' ? stringa(x) : x; parti.push(b); q += b.length; }, obj = (k, t, dati) => { pos[k] = q; add(`${k} 0 obj\n${t}\n`); if (dati) { add('stream\n'); add(dati); add('\nendstream\n'); } add('endobj\n'); };
     add('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'); const N = fogli.length, I = 4 + N * 2;
     obj(1, '<</Type/Catalog/Pages 2 0 R>>'); obj(2, `<</Type/Pages/Count ${N}/Kids[${fogli.map((_, i) => `${4 + i * 2} 0 R`).join(' ')}]>>`);
     obj(3, `<</Font<<${['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique'].map((f, i) => `/F${i + 1}<</Type/Font/Subtype/Type1/BaseFont/${f}/Encoding/WinAnsiEncoding>>`).join('')}>>/ExtGState<<${d.op.map((o, i) => `/G${i}<</ca ${o.split(' ')[0]}/CA ${o.split(' ')[1]}>>`).join('')}>>/XObject<<${d.img.map((_, i) => `/I${i} ${I + i} 0 R`).join('')}>>>>`);
     for (const [i, t] of fogli.entries()) { const P = pagine[i], z = await comprimi(t); obj(4 + i * 2, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${n(P.w / 25.4 * 72)} ${n(P.h / 25.4 * 72)}]/Resources 3 0 R/Contents ${5 + i * 2} 0 R>>`); obj(5 + i * 2, `<</Length ${z.length}/Filter/FlateDecode>>`, z); }
-    for (const [i, src] of d.img.entries()) { const j = await jpeg(src); obj(I + i, `<</Type/XObject/Subtype/Image/Width ${j.w}/Height ${j.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.b.length}>>`, j.b); }
+    for (const [i, src] of d.img.entries()) { const j = await jpeg(src).catch(e => { d.saltati.push('immagine illeggibile'); return jpeg(VUOTA); }); obj(I + i, `<</Type/XObject/Subtype/Image/Width ${j.w}/Height ${j.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.b.length}>>`, j.b); }
     const xr = q, tot = I + d.img.length; add(`xref\n0 ${tot}\n0000000000 65535 f \n` + pos.slice(1).map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<</Size ${tot}/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF\n`);
-    return new Blob(parti, {type: 'application/pdf'});
+    return Object.assign(new Blob(parti, {type: 'application/pdf'}), {saltati: d.saltati});
   }
   return {fai};
 })();
