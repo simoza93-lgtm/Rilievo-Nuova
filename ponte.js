@@ -34,7 +34,7 @@ const Ponte = (() => {
       const n = (st.nomi || []).find(n => n.n === r.cn); if (n) n.n = r.nome; st.mis.forEach(m => { if (m.st === r.cn) m.st = r.nome; }); r.cn = r.nome; });   // stanza rinominata nell'app
     const gr = gruppi(pl); S = C.calcola(st);
     // il cuore sceglie la direzione di una misura dallo schizzo: una quota libera che girerebbe dall'altra parte non deve spostare muri, torna da decidere
-    const girate = st.mis.filter(m => m.q && !m.persa && !m.att && S.M.W[m.k].H !== m.q.H); if (girate.length) { girate.forEach(m => { m.att = true; }); S = C.calcola(st); }
+    const girate = st.mis.filter(m => m.q && !m.persa && !m.att && (S.M.W[m.k].H !== !!m.fili) !== m.q.H); if (girate.length) { girate.forEach(m => { m.att = true; }); S = C.calcola(st); }
     pl.dims = (pl.dims || []).filter(d => !d.nota || [d.a, d.b].every(e => !e.ap || pl.walls.some(w => (w.ap || []).some(a => a.id === e.ap && (!a.cu || st.ap.some(o => o.id === a.cu))))));   // la nota se ne va con la sua apertura
     // il cuore conta nella stanza anche la misura «da rimisurare» dopo un dente: finché è lì i lati di quella stanza vengono dal calcolo generale
     S.rooms.forEach(r => { if (!st.mis.some(m => m.rim && !m.persa && m.st === r.nome)) return; r.lati.forEach(l => { l.det = S.fis(() => C.val(S.M, S.u, l.m)); l.L = C.dist(l.P, l.Q); }); r.area = C.area(r.P) - r.buchi.reduce((s, b) => s + b.area, 0); });
@@ -55,7 +55,7 @@ const Ponte = (() => {
     const vecchieAp = new Map(pl.walls.flatMap(w => w.ap || []).filter(a => a.cu).map(a => [a.cu, a]));
     const versi = new Map(pl.walls.flatMap(w => (w.ap || []).filter(a => a.cu).map(a => [a.cu, {w, ...assi(pl, w)}])));
     pl.nodes = P.map((p, i) => ({id: ids[i] = ids[i] || uid(), x: r4(p[0]), y: r4(p[1])}));
-    pl.walls = M.W.map((w, k) => { const x = diK[k], d = u[M.run[k]].d + w.off; Object.assign(x, {a: ids[giro[k][0]], b: ids[giro[k][1]], cid: w.id, filo: '', mis: '', rif: 'int', cs: w.th, ap: []});
+    pl.walls = M.W.map((w, k) => { const x = diK[k], d = u[M.run[k]].d + w.off + (w.dis || 0); Object.assign(x, {a: ids[giro[k][0]], b: ids[giro[k][1]], cid: w.id, filo: '', mis: '', rif: 'int', cs: w.th, ap: []});
       delete x.obl; delete x.ca; if (w.o) x.obl = true; else x.ca = r4(w.H ? -d - pl.cuo[1] : d - pl.cuo[0]); return x; });
     // un muro reso obliquo o dritto può essere letto nell'altro verso: nicchia, risega, anta, cerniera e faccia delle parziali si girano con lui (portata su un altro muro no: l'ha già deciso posa)
     veri(st).forEach(o => { const v = versi.get(o.id), w = pl.walls[o.k], a = vecchieAp.get(o.id); if (!v || !w || (w !== v.w && !nuovo.has(o.k))) return; const q = assi(pl, w);
@@ -129,7 +129,7 @@ const Ponte = (() => {
     pl.cuore.mis.forEach((m, i) => { if (m.persa || !(m.diag || tot.has(m))) return; const e = c => { const p = A(pl, C.pt(M, S.u, c)), o = {x: r4(p[0]), y: r4(p[1])}; suNodo(pl, o); return o; }; pl.dims.push({id: 'cd' + i, cu: 1, dg: true, H: true, o: 0, a: e(m.A), b: e(m.B), v: fN(m.v)}); if (m.att) REJ.add('q:cd' + i); });
     // quote libere: tra due spigoli (misura) o con un'apertura (parziale). Quella che è anche il totale di un lato si legge già lì
     const lati = new Set(S.rooms.flatMap(Scrivi.giri).flatMap(r => r.lati.map(l => l.mis))), capo = p => { const q = A(pl, p), o = {x: r4(q[0]), y: r4(q[1])}; suNodo(pl, o); return o; }, metti = (id, q, a, b, v) => pl.dims.push({id, cu: 1, H: q.H, o: q.o, a: capo(a), b: capo(b), v: fN(v)});
-    pl.cuore.mis.forEach((m, i) => { if (m.q && !m.persa && !lati.has(m)) metti('cd' + i, m.q, C.pt(M, S.u, m.A), C.pt(M, S.u, m.B), m.v); });
+    pl.cuore.mis.forEach((m, i) => { if (m.q && !m.persa && !lati.has(m)) metti('cd' + i, m.q, ...C.dove(M, S.u, m), m.v); });
     pl.cuore.par.forEach((p, i) => { if (!p.q || p.persa) return; const z = r => { if (!r.ap) return {c: C.pt(M, S.u, r.A), w: 0}; const o = pl.cuore.ap.find(o => o.id === r.ap); return C.apertura(M, S.u, o); }, a = z(p.a), b = z(p.b), bordo = (x, y, r) => { if (!x.w) return x.c; const v = C.sub(y.c, x.c), s = Math.sign(C.dot(v, x.e)) * (x.w / 2 + nicchia(r, v)); return [x.c[0] + x.e[0] * s, x.c[1] + x.e[1] * s]; }; if (a && b) metti('cp' + i, p.q, bordo(a, b, p.a), bordo(b, a, p.b), letta(p)); }); }
   // quali nodi sono fissati tra loro dalle misure: stessa classe = distanza certa (al posto dello schizzo stravolto di solve)
   function fissi(pl) { [0, 1].forEach(x => { const capi = [], D = new Map(); S.M.N.forEach((n, i) => { let c = capi.findIndex(j => S.fis(() => nodo(i)[x] - nodo(j)[x])); if (c < 0) { c = capi.length; capi.push(i); } D.set(pl.nodes[i].id, c); }); if (x) DETY = D; else DETX = D; }); }
@@ -152,7 +152,9 @@ const Ponte = (() => {
 
   /* ---- a disegno finito: m² del cuore, nomi, e segnaposto rimessi per la prossima modifica ---- */
   function dopo(pl) { const st = pl.cuore, {M} = S, T = G.T, prec = new Map(st.ap.filter(o => o.seg).map(o => [o.seg, o])), casa = []; st.ap = veri(st); let id = Math.max(0, ...st.ap.map(o => o.id || 0));
-    S.rooms.forEach(r => { const i = G.compAt(...A(pl, r.c)), c = G.comps[i], z = (pl.rooms || []).find(z => z._c === i); if (!c || !z) { persi.push('stanza ' + r.nome); return; } c.area = r.area; c.det = r.ok; z.nome = z.cn = r.nome; });
+    S.rooms.forEach(r => { const i = G.compAt(...A(pl, r.c)), c = G.comps[i], z = (pl.rooms || []).find(z => z._c === i); if (!c || !z) { persi.push('stanza ' + r.nome); return; } c.area = r.area; c.det = r.ok; z.nome = z.cn = r.nome;
+      // chiuso da linee «Superficie» nasce marciapiede, non camera; se poi dentro ci finisce la casa torna una stanza
+      if (z._new && r.est && ![r.rm, ...r.rm.buchi].some(g => g.sides.some(s => s.segs.some(k => M.W[k].t === 'W')))) { z.dest = 'Marciapiede'; z.mar = 1; } else if (z.mar && !r.est) { if (z.dest === 'Marciapiede') z.dest = 'Camera'; delete z.mar; } });
     Object.keys(pl.fm).forEach(k => { if (!G.runs.some(r => r.key === k)) persi.push('misura ' + pl.fm[k]); });
     // f = punto lungo il muro dell'app (0 = nodo a), mai sugli estremi: lì il segnaposto potrebbe finire sul muro accanto
     const metti = (seg, k, f, x) => { const w = M.W[k], g = M.N.findIndex((n, i) => pl.nodes[i].id === pl.walls[k].a) === w.a ? [w.a, w.b] : [w.b, w.a], a = M.N[g[0]].p, b = M.N[g[1]].p, m = Math.min(0.1 / C.dist(a, b), 1 / 3), t = Math.max(m, Math.min(1 - m, f)); st.ap.push(Object.assign({id: ++id, seg, tipo: '-', w: 0, q: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]}, x)); };
@@ -176,6 +178,6 @@ const Ponte = (() => {
     const inch = new Map(gruppi(pl).filter(g => g.ink).map(g => [g.s[0], largo(g.ink)])), stz = (x, y) => { const i = G.compAt(x, y); return i < 0 ? undefined : i; };
     (pl.notes || []).forEach(n => { const x = num(n.x), y = num(n.y); ricorda('n:' + n.id, [x, y, x, y], stz(x, y)); });
     G.comps.forEach(c => { if (c.rec) ricorda('k:' + c.rec.id, inch.get('k:' + c.rec.id) || c.bbox, c.id); }); ricorda('k:', inch.get('k:') || [0, 0, 0, 0]); }
-  const vani = pl => S.rooms.flatMap(r => r.buchi.map(b => [b.P.map(p => A(pl, p))]));   // già tolti dai m²: un pilastro posato sopra non si toglie due volte
+  const vani = (pl, nome) => S.rooms.filter(r => r.nome === nome).flatMap(r => r.buchi.map(b => [b.P.map(p => A(pl, p))]));   // già tolti dai m²: un pilastro posato sopra non si toglie due volte
   return {sync, dopo, varchi, A, veri, vani, assi, nicchia, diAp, latoAp, letta, get S() { return S; }, get persi() { return persi; }};
 })();
