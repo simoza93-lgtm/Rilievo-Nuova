@@ -180,8 +180,11 @@ const Scrivi = (() => {
     if (hb.t === 'g') { const n = [a, b].map(x => C.nome(S.M, x.A)), u = st.mis.find(m => m.diag && !m.persa && [m.A, m.B].every(c => n.includes(C.nome(S.M, c)))); return {vecchia: u, base: {diag: true, A: a.A, B: b.A}, v: u ? u.v : null, seg: [pt(a.A), pt(b.A)], testo: 'Diagonale · ' + r.nome}; }
     const p = parziale(S, a, b), es = x => x.ap ? C.apertura(S.M, S.u, st.ap.find(o => o.id === x.ap)).c : pt(x.A);
     const d = p && C.sub(es(b), es(a)), qui = p && r4(p.v - oltre(a, b, d)), mio = p && Math.abs(Ponte.letta(p) - qui) < .005;
-    return {par: p, a, b, v: mio ? Ponte.letta(p) : null, prop: mio ? null : qui, seg: hb.seg || [es(a), es(b)], testo: 'Distanza ' + (a.ap && b.ap ? 'tra ' + nomeAp(a.ap).toLowerCase() + ' e ' + nomeAp(b.ap).toLowerCase() : 'dallo spigolo a ' + nomeAp(a.ap || b.ap).toLowerCase()) + ' · ' + r.nome}; }
+    return {par: p, a, b, ora: qui, v: mio ? Ponte.letta(p) : null, prop: mio ? null : qui, seg: hb.seg || [es(a), es(b)], testo: 'Distanza ' + (a.ap && b.ap ? 'tra ' + nomeAp(a.ap).toLowerCase() + ' e ' + nomeAp(b.ap).toLowerCase() : 'dallo spigolo a ' + nomeAp(a.ap || b.ap).toLowerCase()) + ' · ' + r.nome}; }
   const info = hb => { const S = S_(), z = S && trova(S, hb); return z && {old: z.v === null || z.v === undefined ? '' : fN(z.v), ph: z.prop ? 'prop. ' + f2(z.prop) : z.o && z.o.lp ? 'prop. ' + f2(z.o.w) : 'm', sub: z.testo, seg: z.seg.map(p => Ponte.A(piano(), p))}; };
+  // errore di battitura (virgola o cifra di troppo): domanda solo se la misura è oltre 5 volte il disegno, o sotto un quinto. Lo schizzo a mano può essere fuori scala: di meno darebbe fastidio. Le larghezze hanno già «non ci sta»
+  function dubbio(hb, t) { const S = S_(), z = !hb.ris && !'nw'.includes(hb.t) && !hb.nota && S && trova(S, hb), v = num(t); if (!z) return ''; const L = z.ora ?? C.dist(...z.seg);
+    return Math.abs(v - L) > 1 && (v > 5 * L || v < L / 5) ? `${f2(v)} m? Nel disegno è circa ${f2(L)}.` : ''; }
   function scrivi(hb, t) { const v = t ? num(t) : null, st = st_(); let S = C.calcola(st), z = trova(S, hb); if (!z) return draw();
     if (hb.t === 'q' && v === null) return draw();
     const a = hb.t === 'w' && Ponte.diAp(hb.ap).a, larga = a && a.inc && v !== null && num(a.l2) <= v + .005;
@@ -227,7 +230,7 @@ const Scrivi = (() => {
     if (k === 'si') { const S = C.calcola(st), e = C.valuta(S, m), c = e.cand && e.cand[q.i], prima = S.M.W.filter(w => w.j).map(w => w.id); if (!c) return; C.applica(S, c); delete m.att; return dopoDente(prima); }
     if (k === 'giusta') { delete m.att; q.cambiato = true; return avanti(); }
     if (k === 'altrove') { dente = {}; q.i = null; pannello(); return draw(); }
-    if (k === 'rifai') { if (q.cambiato) { st.mis = st.mis.filter(x => x !== m); return avanti(); } const s = ui.undo.pop(); q = null; if (s) R.piani[R.cur] = JSON.parse(s); if (ui.guide) ui.guide.skip.add(ui.guide.cur); return fine(); }
+    if (k === 'rifai') { if (q.cambiato) { st.mis = st.mis.filter(x => x !== m); return avanti(); } const s = ui.undo.pop(); q = null; if (s) daUndo(s); if (ui.guide) ui.guide.skip.add(ui.guide.cur); return fine(); }
     if (k === 'storta') { via(); return storta(m); }   // la diagonale resta in attesa: Annulla torna qui
     if (k === 'incl') { const did = 'cd' + st.mis.indexOf(m); via(); stopGuide(); ui.mode = 'select'; ui.sel = {k: 'q', id: did}; ui.incl = {did}; updTools(); draw(); renderSide(); const r = Ponte.S.rooms.find(r => r.nome === m.st); if (r) inVista(r.P, '#side'); return toast('Tocca in pianta il muro da inclinare.'); }
     if (k === 'dopo') { q.cambiato = true; if (ui.guide) ui.guide.skip.add(ui.guide.cur); return avanti(); }
@@ -392,5 +395,5 @@ const Scrivi = (() => {
       if (x) { const r = S.M.R[x.r ?? x.tg.r], ss = x.sp ? r.segs : r.segs.slice(x.tg.i, x.tg.i + (x.tg.mid ? 1 : 2)); ss.forEach(k => { h += linea(S.muri[k].a, S.muri[k].b, '#ff3d8b', Math.max(9, S.muri[k].th * ui.view.s * .6), 'opacity=".75" class="prop"'); }); if (!x.sp) { const m = S.muri[ss[0]]; h += punto(x.tg.mid ? medio(m.a, m.b) : S.M.W[ss[0]].a === r.nodi[x.tg.i + 1] ? m.a : m.b, '#ff3d8b', 13); } } }
     if (dente && dente.frecce) { dente.frecce.forEach(f => { const p = scr(f.p); h += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="27" fill="#d81b60"/><g transform="translate(${n1(p[0])} ${n1(p[1])}) rotate(${f.g})"><path d="M-12 0H11M3 -8L12 0L3 8" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`; }); h += punto(dente.p, '#d81b60', 7); }
     return h; }
-  return {BLOCCHI, davanti, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, daMuri, copia, togliMuri, togliStanza, gira, intero: w => { const pl = piano(), {M} = C.calcola(gemello()); return interi(M, pl.walls.indexOf(w)).flatMap(r => M.R[r].segs.map(k => pl.walls[k].id)); }, capi, inclina, prove, posa, togliAp, chiave, info, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, spiega, daControllare, get spiego() { return spiego; }, get q() { return q; }, get dente() { return dente; }};
+  return {BLOCCHI, davanti, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, daMuri, copia, togliMuri, togliStanza, gira, intero: w => { const pl = piano(), {M} = C.calcola(gemello()); return interi(M, pl.walls.indexOf(w)).flatMap(r => M.R[r].segs.map(k => pl.walls[k].id)); }, capi, inclina, prove, posa, togliAp, chiave, info, dubbio, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, spiega, daControllare, get spiego() { return spiego; }, get q() { return q; }, get dente() { return dente; }};
 })();

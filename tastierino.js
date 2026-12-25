@@ -15,7 +15,7 @@ const Tastierino = (() => {
   // quello che si salva: il testo com'è se è già un numero semplice, altrimenti il valore letto e mostrato. '' = vuoto, null = non si capisce
   const salva = t => { t = t.trim(); const r = t && leggi(t); return !t ? '' : !r ? null : !r.forte && /^\d+(,\d+)?$/.test(t) ? t : testo(r.v); };
 
-  // o = {sub, old, ph, guida, poi, valido(testo), conferma(testo, avanti), chiudi(salta)}; il valore letto sta sopra il campo: scrivendo con la destra la mano copre ciò che è sotto
+  // o = {sub, old, ph, guida, poi, valido(testo), dubbio(testo) → domanda o '', conferma(testo, avanti), chiudi(salta)}; il valore letto sta sopra il campo: scrivendo con la destra la mano copre ciò che è sotto
   function apri(o) {
     const pop = document.createElement('div'), prop = o.ph !== 'm' ? o.ph.replace('prop. ', '') : ''; pop.id = 'inl'; pop.className = 'mpop';
     pop.innerHTML = `<div class="mbox" role="dialog" aria-label="Scrivi la misura"><div class="msu"><div class="mhd"><div class="ms">${esc(o.sub)}</div><button class="mx" data-k="x" aria-label="Chiudi senza salvare">✕</button></div>
@@ -23,12 +23,16 @@ const Tastierino = (() => {
       <div class="mfoot"><button class="mok" data-k="ok">Conferma${o.guida ? ' e prossima' : ''}</button>${o.guida ? '<button data-k="skip">Salta</button>' : o.poi ? '<button data-k="poi">Conferma e prossima</button>' : ''}</div></div>
       <div class="mkeys">${[...'123456789,0⌫'].map(k => `<button data-k="${k}"${k === '⌫' ? ' aria-label="Cancella una cifra"' : ''}>${k}</button>`).join('')}</div>${o.old ? '<button class="mdel" data-k="del">Togli misura</button>' : ''}</div>`;
     document.body.appendChild(pop);
-    const q = s => pop.querySelector(s), x = q('#mvIn'); let fresco = !!o.old, era = null, premuto = false, tipo = '';   // fresco = il primo tasto sostituisce il valore di prima
+    const q = s => pop.querySelector(s), x = q('#mvIn'); let fresco = !!o.old, era = null, premuto = false, tipo = '', sicuro = null;   // fresco = il primo tasto sostituisce il valore di prima
     // la penna svuota il campo già pieno per scriverci sopra: se poi non arriva niente torna il valore di prima, mai una misura persa in silenzio
     const rimetti = () => { if (era !== null && !x.value) { x.value = era; fresco = true; } era = null; };
-    const mostra = () => { const r = leggi(x.value), d = q('#mvTxt'); d.textContent = !x.value.trim() ? (prop ? 'Proposta: ' + prop + ' m' : 'Scrivi la misura presa') : !r ? 'non si legge' : r.intero ? `${+r.v} metri interi?` : testo(r.v) + ' m';
+    const ok = q('.mok').textContent;
+    const mostra = () => { q('.mok').textContent = ok; const r = leggi(x.value), d = q('#mvTxt'); d.textContent = !x.value.trim() ? (prop ? 'Proposta: ' + prop + ' m' : 'Scrivi la misura presa') : !r ? 'non si legge' : r.intero ? `${+r.v} metri interi?` : testo(r.v) + ' m';
       d.className = !x.value.trim() ? 'vuoto' : !r || r.forte || r.intero ? 'forte' : ''; };
-    const invia = avanti => { rimetti(); mostra(); const t = salva(x.value); if (t === null || (t && !o.valido(t))) { const d = q('#mvTxt'); d.textContent = 'Scrivi in metri, per esempio 3,79'; d.className = 'errore'; return; }   /* al posto del valore letto: una riga in più spingerebbe i tasti fuori dallo schermo */ o.conferma(t, avanti); };
+    const chiede = t => t && t !== o.old && o.dubbio ? o.dubbio(t) : '';
+    const invia = avanti => { rimetti(); mostra(); const t = salva(x.value); if (t === null || (t && !o.valido(t))) { const d = q('#mvTxt'); d.textContent = 'Scrivi in metri, per esempio 3,79'; d.className = 'errore'; return; }   /* al posto del valore letto: una riga in più spingerebbe i tasti fuori dallo schermo */
+      const d = t !== sicuro && chiede(t); if (d) { sicuro = t; const m = q('#mvTxt'); m.textContent = d; m.className = 'errore'; q('.mok').textContent = 'Sì, è giusta'; return; }   // si conferma ripremendo
+      o.conferma(t, avanti); };
     const batti = k => { let t = fresco ? '' : x.value; fresco = false; era = null;
       if (k === '⌫') t = t.slice(0, -1); else if (k === ',') { if (!/[.,]/.test(t)) t = (t || '0') + ','; } else if (!/[.,]\d{3}$/.test(t) && t.replace(/\D/g, '').length < 6) t = (t === '0' ? '' : t) + k;
       x.value = t; mostra(); };
@@ -44,7 +48,7 @@ const Tastierino = (() => {
       e.preventDefault(); e.stopPropagation(); };
     document.addEventListener('keydown', kd, true); mostra();
     // chi la chiude toccando altrove: un valore scritto si salva, uno non toccato no
-    pop.addEventListener('commit', () => { rimetti(); const t = salva(x.value); if (t === null || (t && !o.valido(t))) { toast('Misura non valida.'); o.chiudi(); } else if (t === o.old) o.chiudi(); else o.conferma(t); });
+    pop.addEventListener('commit', () => { rimetti(); const t = salva(x.value); if (t === null || (t && !o.valido(t))) { toast('Misura non valida.'); o.chiudi(); } else if (t === o.old) o.chiudi(); else { const d = t !== sicuro && chiede(t); o.conferma(t); if (d) toast(d + ' Se è sbagliata premi Annulla.'); } });
     return pop;
   }
 

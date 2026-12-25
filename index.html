@@ -93,6 +93,7 @@ body.sidoff #sidecol{display:none!important} body.sidoff .cols,body.full.sidoff 
 #cv:has(#svg.gn) #empty{color:#4a5160}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);pointer-events:none;padding:30px}
 body:has(#inl) #toast{bottom:auto;top:78px}   /* non sotto il tastierino */
+#pieno{position:fixed;z-index:59;left:50%;bottom:76px;transform:translateX(-50%);max-width:94%;background:var(--bad);color:var(--card);padding:8px 14px;border-radius:9px;font-size:15px;display:flex;gap:12px;align-items:center} #pieno[hidden]{display:none} #pieno button{min-height:44px;white-space:nowrap;color:var(--ink)}
 #toast{position:fixed;z-index:60;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:8px 14px;border-radius:9px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90%;text-align:center}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 10px}
 .grid .c2{grid-column:1/-1}
@@ -305,6 +306,7 @@ ol.help li{margin-bottom:4px}
 <main id="main"></main>
 <dialog id="dScelta"></dialog>
 <div id="toast"></div>
+<div id="pieno" role="alert" hidden>Memoria del tablet piena: le ultime modifiche non sono salvate. <button>Esporta ora</button></div>
 <dialog id="dDxf"></dialog>
 <dialog id="dPiani"></dialog>
 
@@ -2643,18 +2645,26 @@ function genScript(pl) {
 let tSave;
 /* ---- archivio: più rilievi nella memoria del browser ---- */
 const AK = 'rilievo2-archivio', RK = id => 'rilievo2-r-' + id;
-function arcIndex() { try { const a = JSON.parse(localStorage.getItem(AK) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+const arcVoce = r => ({id:r.id, nome:r.nome || '', indirizzo:r.indirizzo || '', data:r.data || '', mod:r.mod || new Date().toISOString(), unexp:!!r.unexp});
+// l'elenco può essere rovinato o incompleto: i rilievi che ci sono ma non risultano si rimettono; quelli illeggibili non si toccano
+function arcIndex() { let a = []; try { a = JSON.parse(localStorage.getItem(AK) || '[]'); } catch (e) {} a = Array.isArray(a) ? a.filter(x => x && x.id) : [];
+  try { const p = RK(''); Object.keys(localStorage).forEach(k => { const id = k.startsWith(p) && k.slice(p.length); if (!id || a.some(x => x.id === id)) return; const r = arcGet(id); if (r) a.push(arcVoce({...r, id})); }); } catch (e) {}
+  return a; }
 function arcWriteIndex(a) { try { localStorage.setItem(AK, JSON.stringify(a)); } catch (e) {} }
 function arcGet(id) { try { const d = JSON.parse(localStorage.getItem(RK(id)) || 'null'); return d && d.piani ? d : null; } catch (e) { return null; } }
 function arcPut(r) {
   if (!r.id) r.id = uid();
-  try { localStorage.setItem(RK(r.id), JSON.stringify(r)); }
-  catch (e) { toast('Memoria del browser piena: esporta e elimina i rilievi vecchi dal menu.'); return false; }
+  try { localStorage.setItem(RK(r.id), JSON.stringify(r)); if (r === R) pieno(false); }
+  catch (e) { if (r === R) pieno(true); else toast('Memoria del browser piena: esporta e elimina i rilievi vecchi dal menu.'); return false; }
   const a = arcIndex().filter(x => x.id !== r.id);
-  a.unshift({id:r.id, nome:r.nome || '', indirizzo:r.indirizzo || '', data:r.data || '', mod:r.mod || new Date().toISOString(), unexp:!!r.unexp});
+  a.unshift(arcVoce(r));
   arcWriteIndex(a); try { localStorage.setItem('rilievo2-corrente', r.id); } catch (e) {}
   return true;
 }
+// il rilievo aperto non si salva: l'avviso resta finché un salvataggio riesce
+function pieno(si) { $('#pieno').hidden = !si; }
+// prima di aprire altro: salvato, oppure almeno esportato (se no non si potrebbe andare a eliminare un rilievo vecchio)
+function alSicuro() { clearTimeout(tSave); if (R.demo || arcPut(R) || !R.unexp) return true; toast('Prima esporta questo rilievo: le ultime modifiche non sono salvate.'); return false; }
 function arcDel(id) { fDelRil(id); try { localStorage.removeItem(RK(id)); } catch (e) {} arcWriteIndex(arcIndex().filter(x => x.id !== id)); }
 function save(changed = true) {
   if (R.demo) return;
@@ -2671,13 +2681,14 @@ function load() {
   return (id && arcGet(id)) || (arcIndex()[0] && arcGet(arcIndex()[0].id)) || null;
 }
 function updExpBadge() { const b = $('#bExp'); if (b) { b.classList.toggle('dirty', !!R.unexp && !R.demo); b.title = R.unexp && !R.demo ? 'Ci sono modifiche non ancora esportate' : ''; } const c = $('#curName'); if (c) c.textContent = tab === 'home' ? '' : tab === 'cfg' ? '· impostazioni' : '· ' + (R.nome || 'senza nome'); }
-function openRilievo(r) { clearTimeout(tSave); if (!R.demo) arcPut(R); R = r; ui.sel = null; ui.sezA = null; ui.undo = []; ui.redo = []; ui.fitted = false; vai('prj'); try { localStorage.setItem('rilievo2-corrente', r.id); } catch (e) {} }
+function openRilievo(r) { if (!alSicuro()) return false; R = r; pieno(false); ui.sel = null; ui.sezA = null; ui.undo = []; ui.redo = []; ui.fitted = false; vai('prj'); try { localStorage.setItem('rilievo2-corrente', r.id); } catch (e) {} }
 const quando = iso => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('it-IT') + ' ' + d.toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'}); };
 window.addEventListener('beforeunload', e => { clearTimeout(tSave); if (!R.demo) arcPut(R); if (R.unexp && !R.demo) { e.preventDefault(); e.returnValue = ''; } });
 function undemo() { if (R.demo) { R.demo = false; R.id = uid(); } }
 // tutti = comando che scrive su più piani: Annulla li riporta tutti (ognuno al suo posto, anche se nel frattempo i piani sono cambiati)
 const fotoUndo = tutti => JSON.stringify(tutti ? {piani:R.piani} : piano()), suPiuPiani = s => !!s && s.startsWith('{"piani":');
-function daUndo(s) { const o = JSON.parse(s); if (suPiuPiani(s)) R.piani = R.piani.map(p => o.piani.find(x => x.id === p.id) || p); else R.piani[R.cur] = o; }
+// l'origine del piano può cambiare: la vista si sposta con lei, così sullo schermo il disegno resta fermo
+function daUndo(s) { const o = JSON.parse(s), a = piano().cuo || [0, 0]; if (suPiuPiani(s)) R.piani = R.piani.map(p => o.piani.find(x => x.id === p.id) || p); else R.piani[R.cur] = o; const b = piano().cuo || [0, 0]; ui.view.x += a[0] - b[0]; ui.view.y += a[1] - b[1]; }
 function pushUndo(tutti) { const s = fotoUndo(tutti === true); ui.redo = []; if (ui.undo[ui.undo.length - 1] !== s) ui.undo.push(s); if (ui.undo.length > 60) ui.undo.shift(); undemo(); }
 function undo() { Scrivi.via(); const cur = s => fotoUndo(suPiuPiani(s)); let s = ui.undo.pop(); while (s === cur(s) && ui.undo.length) s = ui.undo.pop(); if (!s || s === cur(s)) { toast('Niente da annullare.'); return; } (ui.redo = ui.redo || []).push(cur(s)); daUndo(s); ui.sel = null; update(true); }
 function redo() { Scrivi.via(); const cur = s => fotoUndo(suPiuPiani(s)); let s = (ui.redo || []).pop(); while (s === cur(s) && ui.redo.length) s = ui.redo.pop(); if (!s || s === cur(s)) { toast('Niente da ripetere.'); return; } if (ui.undo[ui.undo.length - 1] !== cur(s)) ui.undo.push(cur(s)); daUndo(s); ui.sel = null; update(true); }
@@ -3816,7 +3827,7 @@ function openInline(hb) {
     update(true);
     if (ui.guide) setTimeout(guideNext, 30);
   };
-  const pop = Tastierino.apri({sub:gdx + sub, old, ph, guida:!!ui.guide, poi:kind !== 'il' && kind !== 'par' && guideCount() > 0, valido, conferma:commit, chiudi:close});
+  const pop = Tastierino.apri({sub:gdx + sub, old, ph, guida:!!ui.guide, poi:kind !== 'il' && kind !== 'par' && guideCount() > 0, valido, dubbio:cu && (v => Scrivi.dubbio(hb, v)), conferma:commit, chiudi:close});
   ui.inl = {key, hb}; scopri(cu ? cu.seg : hb.P || (bx ? [[WX(bx[0] + 15), WY(bx[1] + 10)]] : [])); draw();
 }
 
@@ -4969,15 +4980,15 @@ function renderNuovo() {
 }
 function apriDisegno(i) { if (i !== R.cur) { R.cur = i; ui.undo = []; ui.redo = []; save(false); } ui.alli = null; ui.fitted = false; vai('pianta'); }
 function nuovoRilievo() {
-  clearTimeout(tSave); if (!R.demo) arcPut(R);
-  const n = blank(); n.piani[0].cuore = Scrivi.nuovo(); n.id = uid(); n.unexp = true; n.mod = new Date().toISOString(); arcPut(n);
-  R = n; ui.mode = 'draw'; ui.newType = 'P'; ui.undo = []; ui.redo = []; ui.fitted = false; ui.fotos = null; vai('nuovo'); ui.nuovo = {id:n.id, firma:firmaRil(R)};
+  if (!alSicuro()) return;
+  const n = blank(); n.piani[0].cuore = Scrivi.nuovo(); n.id = uid(); n.unexp = true; n.mod = new Date().toISOString(); if (!arcPut(n)) return;
+  R = n; pieno(false); ui.mode = 'draw'; ui.newType = 'P'; ui.undo = []; ui.redo = []; ui.fitted = false; ui.fotos = null; vai('nuovo'); ui.nuovo = {id:n.id, firma:firmaRil(R)};
   try { localStorage.setItem('rilievo2-corrente', n.id); } catch (e) {}
 }
-function duplicaRilievo() { clearTimeout(tSave); arcPut(R); const c = JSON.parse(JSON.stringify(R)); c.id = uid(); c.nome = (R.nome || 'Rilievo') + ' (copia)'; c.unexp = true; c.mod = new Date().toISOString(); c.demo = false; arcPut(c); indietro(); toast('Copia creata: «' + c.nome + '».'); }
+function duplicaRilievo() { if (!alSicuro()) return; const c = JSON.parse(JSON.stringify(R)); c.id = uid(); c.nome = (R.nome || 'Rilievo') + ' (copia)'; c.unexp = true; c.mod = new Date().toISOString(); c.demo = false; if (!arcPut(c)) return; indietro(); toast('Copia creata: «' + c.nome + '».'); }
 function eliminaRilievo() {
   if (!confirm('Eliminare definitivamente il rilievo «' + (R.nome || 'senza nome') + '»?' + (R.unexp ? '\n\nATTENZIONE: ha modifiche non esportate, andrebbero perse.' : ''))) return;
-  clearTimeout(tSave); arcDel(R.id); const nx = arcIndex()[0]; R = (nx && arcGet(nx.id)) || vuoto(); ui.undo = []; ui.redo = []; ui.fitted = false; ui.fotos = null; indietro();
+  clearTimeout(tSave); arcDel(R.id); pieno(false); const nx = arcIndex()[0]; R = (nx && arcGet(nx.id)) || vuoto(); ui.undo = []; ui.redo = []; ui.fitted = false; ui.fotos = null; indietro();
 }
 $('#bBack').onclick = indietro;
 $('#main').addEventListener('click', e => {
@@ -5406,7 +5417,7 @@ $('#fImp').onchange = async e => {
     const n = Object.assign(blank(), d); n.opt = Object.assign(blank().opt, d.opt || {}); n.cur = 0; n.demo = false;
     if (!n.id || arcIndex().some(x => x.id === n.id)) { if (n.id && !confirm('«' + (d.nome || f.name) + '» è già nel menu. Aggiungerlo come copia?\n(Annulla per non importarlo)')) return; n.id = uid(); }
     if (p) { velo('Copio foto e sfondi…'); try { await salvaAllegati(p, n); } catch (err) { await fDelRil(n.id); throw err; } velo(null); }
-    n.unexp = false; n.mod = new Date().toISOString(); if (!arcPut(n)) return; ui.fotos = null; openRilievo(n); toast(p ? `Pacchetto importato: ${p.foto.length} foto.` : 'Rilievo importato (il file .json non contiene foto e sfondi).'); }
+    n.unexp = false; n.mod = new Date().toISOString(); if (!arcPut(n)) return; ui.fotos = null; if (openRilievo(n) === false) return; toast(p ? `Pacchetto importato: ${p.foto.length} foto.` : 'Rilievo importato (il file .json non contiene foto e sfondi).'); }
   catch (err) { velo(null); alert('File non valido: ' + err.message); }
 };
 function faiScript() {
@@ -5762,8 +5773,8 @@ $('#dDxf').addEventListener('click', e => {
   if (t.id === 'dxAv') { dxfPasso2(); return; }
   if (t.id === 'dxInd') { dxfPasso1(); return; }
   if (t.id === 'dxCrea') { const keep = dxfS.res.muri.filter(w => !dxfS.off.has(w.id)); if (!keep.length) return;
-    const kid = new Set(keep.map(w => w.id)), n = dxfCrea(keep, 'Da DXF ' + dxfS.name.replace(/\.dxf$/i, ''), dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), false, dxfS.solo !== null, ui.dxfDa === 'nuovo' ? R : null); if (!n) return; dlg.close(); dxfS = null; arcPut(n);
-    if (n === R) { ui.nuovo = null; ui.sel = null; ui.fitted = false; vai('pianta'); save(); } else openRilievo(n); toast('Rilievo creato dal DXF: ora scrivi le misure sul posto.'); return; }
+    const kid = new Set(keep.map(w => w.id)), n = dxfCrea(keep, 'Da DXF ' + dxfS.name.replace(/\.dxf$/i, ''), dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), false, dxfS.solo !== null, ui.dxfDa === 'nuovo' ? R : null); if (!n) return; dlg.close(); dxfS = null; if (!arcPut(n) && n !== R) return;
+    if (n === R) { ui.nuovo = null; ui.sel = null; ui.fitted = false; vai('pianta'); save(); } else if (openRilievo(n) === false) return; toast('Rilievo creato dal DXF: ora scrivi le misure sul posto.'); return; }
   if (t.id === 'dxPiano') { const keep = dxfS.res.muri.filter(w => !dxfS.off.has(w.id)); if (!keep.length || R.demo) return;
     const gn = dxfS.solo !== null ? dxfS.gr[dxfS.solo].nome : dxfS.gr.length === 1 ? dxfS.gr[0].nome : '', nm = prompt('Nome del nuovo piano:', gn || (R.piani.length ? 'Piano primo' : 'Piano terra')); if (!nm) return;
     const kid = new Set(keep.map(w => w.id)); if (!dxfCrea(keep, nm, dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), true, dxfS.solo !== null)) return;
@@ -5778,6 +5789,8 @@ $('#dDxf').addEventListener('change', e => {
 });
 
 /* ================= avvio ================= */
+$('#pieno button').onclick = creaPacchetto;
+try { navigator.storage.persist().catch(() => {}); } catch (e) {}   // chiede al browser di non cancellare i rilievi se manca spazio (può dire di no)
 R = load() || vuoto();
 tab = 'home';
 render();
