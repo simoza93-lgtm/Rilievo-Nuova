@@ -1852,7 +1852,7 @@ function liftShape(x0, y0, Wx, Wy, t, side, pw) {
   const c = 0.05, cab = [[t + c, t + 0.03], [along - t - c, t + 0.03], [along - t - c, deep - t - c], [t + c, deep - t - c]].map(q => M(q[0], q[1]));
   return {walls, cab, cross:[[cab[0], cab[2]], [cab[1], cab[3]]], door:[[M(g0, t * 0.35), M(g0 + w * 0.55, t * 0.35)], [M(g1 - w * 0.55, t * 0.65), M(g1, t * 0.65)]], area:Wx * Wy}; }
 function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove far cadere l'origine della scala, per tenere allineati i due tratti di un piano intermedio
-  const P = stP(st), {n, n1, n2, b, p} = P, segs = [], nums = [], zig = [], out0 = {el:[]};
+  const P = stP(st), {n, n1, n2, b, p} = P, segs = [], nums = [], zig = [], out0 = {el:[]}, tr = [];   // tr: un poligono per ogni gradino e pianerottolo, per la sezione
   // gradini ritoccati a mano (st.ed[k] = [ax, ay, bx, by] nel disegno della scala prima di specchio, rotazione e posizione); la chiocciola no
   const ED = st.tipo !== 'chiocciola' && st.ed ? st.ed : {}, ris = [], bbPts = [];
   let arrow = [], area = 0;
@@ -1872,7 +1872,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
     arrL = {a:RR[m - 1].A, b:RR[m - 1].B, u};
     for (let j = 0; j < m; j++) {
       const k = k0 + j, h = (k + 1) * P.a;
-      add(RR[j].A, RR[j].B, h, true);
+      add(RR[j].A, RR[j].B, h, true); tr.push({k, poly:[RR[j].A, RR[j].B, nxt(j).B, nxt(j).A]});
       if (j < m - 1) { add(RR[j].A, RR[j + 1].A, h, true); add(RR[j].B, RR[j + 1].B, h, true); }
       nums.push({p:bil(j, 0.5, 0.5), t:String(k + 1), v});
       if (k === kc - 1 && kc < n) { const Z = (s, t) => bil(j, 0.5 + s / p, t / b);
@@ -1886,16 +1886,16 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
     for (let k = 0; k < n; k++) {
       const h = (k + 1) * P.a; add(pol(R0, th(k)), pol(Rr, th(k)), h);
       if (k < n - 1) for (let q = 0; q < 4; q++) add(pol(Rr, th(k) + sg * Dt * q / 4), pol(Rr, th(k) + sg * Dt * (q + 1) / 4), h);
-      nums.push({p:pol(Rr * 0.78, th(k) + sg * Dt / 2), t:String(k + 1)});
+      nums.push({p:pol(Rr * 0.78, th(k) + sg * Dt / 2), t:String(k + 1)}); if (k < n - 1) tr.push({k, poly:[pol(R0, th(k)), ...Array.from({length:5}, (_, q) => pol(Rr, th(k) + sg * Dt * q / 4)), pol(R0, th(k + 1))]});
       if (k === kc - 1 && kc < n) { const tm = th(k) + sg * Dt / 2;
         zig.push([pol(R0, tm), pol(Rr * 0.45, tm), pol(Rr * 0.52, tm + sg * 0.12), pol(Rr * 0.58, tm - sg * 0.12), pol(Rr * 0.65, tm), pol(Rr + 0.08, tm)]); }
     }
     arrow = Array.from({length:n}, (_, k) => pol(Rr * 0.55, th(k)));
-    area = Math.PI * Rr * Rr;
+    area = Math.PI * Rr * Rr; out0.palo = Array.from({length:16}, (_, q) => pol(R0, q * Math.PI / 8));
   } else if (st.tipo === 'L') {
     // pianerottolo d'angolo: larghezza Lw (verso la 2ª rampa) e profondità Ld (verso la 1ª); le rampe stanno sui lati esterni
     const L1 = (n1 - 1) * p, hL = n1 * P.a, b1 = P.B[0], b2 = P.B[1], Lw = P.lw, Ld = P.pian;
-    ramp([0, 0], [0, 1], [1, 0], n1, 0, b1);
+    ramp([0, 0], [0, 1], [1, 0], n1, 0, b1); tr[tr.length - 1].poly = [[0, L1], [Lw, L1], [Lw, L1 + Ld], [0, L1 + Ld]];
     add([0, L1], [0, L1 + Ld], hL); add([0, L1 + Ld], [Lw, L1 + Ld], hL);
     if (Lw > b1 + 1e-6) add([b1, L1], [Lw, L1], hL);
     if (Ld > b2 + 1e-6) add([Lw, L1], [Lw, L1 + Ld - b2], hL);
@@ -1904,7 +1904,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
     area = b1 * L1 + Lw * Ld + b2 * (n2 - 1) * p;
   } else if (st.tipo === 'U') {
     const L1 = (n1 - 1) * p, hL = n1 * P.a, Pn = P.pian, b1 = P.B[0], b2 = P.B[1], g = P.gU, W = b1 + g + b2;
-    ramp([0, 0], [0, 1], [1, 0], n1, 0, b1);
+    ramp([0, 0], [0, 1], [1, 0], n1, 0, b1); tr[tr.length - 1].poly = [[0, L1], [W, L1], [W, L1 + Pn], [0, L1 + Pn]];
     add([0, L1], [0, L1 + Pn], hL); add([0, L1 + Pn], [W, L1 + Pn], hL); add([W, L1 + Pn], [W, L1], hL);
     if (g > 0.001) add([b1, L1], [b1 + g, L1], hL);
     ramp([b1 + g, L1], [0, -1], [1, 0], n2, n1, b2);
@@ -1934,14 +1934,14 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
     [[0, 0], [X1 + wR, top + wT]].forEach(q => { segs.push({a:q, b:q, h:0, dash:false, ghost:true}); bbPts.push(q); });
     area = (X1 + wR) * (top + wT) - Wx * Wy;
   } else if (st.tipo === 'comp') {
-    out0.tr = []; let O = [0, 0], u = [0, 1], k0 = 0, pre = null; const me = q => [0, 1].map(i => q.reduce((t, z) => t + z[i], 0) / q.length);
+    let O = [0, 0], u = [0, 1], k0 = 0, pre = null; const me = q => [0, 1].map(i => q.reduce((t, z) => t + z[i], 0) / q.length);
     P.el.forEach((e, i) => { const b = e.b;
       if (i) { const v = [u[1], -u[0]], E = O, U = u, b0 = pre.b, Q = (s, t) => [E[0] + U[0] * s + v[0] * t, E[1] + U[1] * s + v[1] * t], dx = e.g.endsWith('dx'), giro = e.g[0] === 'U', D = giro || e.g === 'su' ? e.D : Math.max(b, e.D);
         const t0 = e.g === 'Usx' ? -e.z - b : 0, t1 = e.g === 'Udx' ? b0 + e.z + b : b0, pv = giro ? (dx ? b0 + e.z / 2 : -e.z / 2) : dx ? b0 : 0, hL = k0 * P.a;
         // giro esterno del pianerottolo, dal lato della rampa che arriva a quello della rampa che parte
         const giroE = dx ? [[t0, 0], [t0, D], [t1, D]] : [[t1, 0], [t1, D], [t0, D]]; if (giro) giroE.push([dx ? t1 : t0, 0]);
         out0.el.push({i, g:true});
-        if (e.g === 'su') { add(Q(0, 0), Q(D, 0), hL); add(Q(0, b0), Q(D, b0), hL); out0.tr.push({k:k0 - 1, i, g:true, poly:[Q(0, 0), Q(D, 0), Q(D, b0), Q(0, b0)]}); O = Q(D, 0); }
+        if (e.g === 'su') { add(Q(0, 0), Q(D, 0), hL); add(Q(0, b0), Q(D, b0), hL); tr.push({k:k0 - 1, i, g:true, poly:[Q(0, 0), Q(D, 0), Q(D, b0), Q(0, b0)]}); O = Q(D, 0); }
         else {
           // raggi dallo spigolo interno: dividono l'angolo in parti uguali
           const ray = f => { const an = (dx ? Math.PI : 0) + (dx ? -1 : 1) * f * (giro ? Math.PI : Math.PI / 2), c = Math.cos(an), n = Math.sin(an);
@@ -1950,7 +1950,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
           const H = Array.from({length:e.w + 1}, (_, j) => j === 0 ? giroE[0] : j === e.w ? giroE[giroE.length - 1] : ray(j / e.w)), sp = H.map(lung), A1 = giroE.map(lung), W = (q => Q(q[1], q[0]));
           for (let j = 0; j < e.w; j++) { const giu = [H[j], ...giroE.filter((_, z) => A1[z] > sp[j] + 1e-6 && A1[z] < sp[j + 1] - 1e-6), H[j + 1]], h = hL + j * P.a, k = k0 - 1 + j;
             for (let z = 1; z < giu.length; z++) add(W(giu[z - 1]), W(giu[z]), h);
-            const poly = [Q(0, pv), ...giu.map(W)], cen = me(poly); out0.tr.push({k, i, g:true, poly});
+            const poly = [Q(0, pv), ...giu.map(W)], cen = me(poly); tr.push({k, i, g:true, poly});
             if (e.w > 1) { if (j) { const f = j / e.w * (giro ? Math.PI : Math.PI / 2), ud = [0, 1].map(z => U[z] * Math.cos(f) + (dx ? 1 : -1) * v[z] * Math.sin(f)), pe = Q(0, pv), ou = W(H[j]), ED0 = ED[k], A = ED0 ? [ED0[0], ED0[1]] : dx ? ou : pe, B = ED0 ? [ED0[2], ED0[3]] : dx ? pe : ou;
                 ris.push({k, j:0, A, B, u:ud, ed:!!ED0}); add(A, B, (k + 1) * P.a, true); nums.push({p:cen, t:String(k + 1)});
                 if (k === kc - 1 && kc < n) { const mz = ray((j + 0.5) / e.w), z = (r, o) => W([pv + (mz[0] - pv) * r - mz[1] * o, mz[1] * r + (mz[0] - pv) * o]); zig.push([z(0, 0), z(0.44, 0), z(0.47, 0.08), z(0.53, -0.08), z(0.56, 0), z(1.06, 0)]); } }
@@ -1961,7 +1961,8 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
         area += (t1 - t0) * D; k0 += e.w - 1; }
       const v = [u[1], -u[0]], at = (s, t) => [O[0] + u[0] * s + v[0] * t, O[1] + u[1] * s + v[1] * t], L = (e.m - 1) * e.p, ult = i === P.el.length - 1;
       out0.el.push({i, O, u, v, b, L}); ramp(O, u, v, e.m, k0, b, e.p);
-      for (let j = 0; j < e.m - (ult ? 0 : 1); j++) out0.tr.push({k:k0 + j, i, poly:[at(j * e.p, 0), at((j + 1) * e.p, 0), at((j + 1) * e.p, b), at(j * e.p, b)]});   // dopo l'ultima alzata un gradino: è l'attacco al solaio
+      if (!ult) tr.pop();   // dopo l'ultima alzata c'è il pianerottolo (in cima invece resta un gradino: è l'attacco al solaio)
+      for (let j = tr.length - e.m + (ult ? 0 : 1); j < tr.length; j++) tr[j].i = i;
       arrow.push(at(0, b / 2), at(L, b / 2)); area += b * L; k0 += e.m; O = at(L, 0); pre = e; });
   } else {
     ramp([0, 0], [0, 1], [1, 0], n, 0);
@@ -1997,7 +1998,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
   out.zc = out.zig.length ? out.zig[0][2] : null;
   out.segs = out.segs.filter((sg, i) => !segs[i].ghost);   // i punti d'ingombro non si disegnano
   if (out0.lift) { const L0 = out0.lift; out.lift = {walls:L0.walls.map(T), cab:L0.cab.map(T), cross:L0.cross.map(z => z.map(T)), door:L0.door.map(z => z.map(T)), area:L0.area}; }
-  out.fit = out0.fit || []; out.bb0 = bb; if (out0.tr) { out.tr = out0.tr.map(t => Object.assign({}, t, {poly:t.poly.map(T)})); out.el = out0.el; }
+  out.fit = out0.fit || []; out.bb0 = bb; if (['comp', 'L', 'U', 'chiocciola'].includes(st.tipo)) { if (out0.palo) out.palo = out0.palo.map(T); out.tr = tr.map(t => Object.assign({}, t, {poly:t.poly.map(T)})); out.el = out0.el; }
   out.ris = ris.map(r => ({k:r.k, j:r.j, a:T(r.A), b:T(r.B), la:r.A, lb:r.B, u:r.u, uw:T0(r.u), ed:r.ed})); out.inv = inv;
   return out;
 }
@@ -4052,14 +4053,15 @@ function sezScale(c, plans) {
     if (dir === 'scende') volo(st, false);
     if (dir === 'inter') volo(Object.assign({}, st, {n:st.nA || st.n, a:st.aA || st.a, n1:st.n1A || st.n1, na:st.naA || '', H:st.HA || st.H}), false, flights[0] && flights[0].Pr.bb0);
     flights.forEach(f => {
-      // a elementi: ogni gradino (anche ad angolo) e ogni pianerottolo è un poligono alla sua altezza, basta tagliarli uno per uno
-      if (f.Pr.tr) { const buco = (a, b) => { if (f.sup) buchi.push({p:f.sup, t0:Math.min(a, b), t1:Math.max(a, b)}); }, gr = [];
+      // ogni gradino (anche ad angolo) e ogni pianerottolo è un poligono alla sua altezza, basta tagliarli uno per uno. Chiocciola: gradini sottili e staccati, con il palo al centro
+      if (f.Pr.tr) { const buco = (a, b) => { if (f.sup) buchi.push({p:f.sup, t0:Math.min(a, b), t1:Math.max(a, b)}); }, gr = [], palo = f.Pr.palo, sp = palo ? 0.05 : SEZ_TH;
+        if (palo) { const q = palo.map(o => o[pe]), w = palo.map(o => o[ax]), c = clip(Math.min(...w), Math.max(...w)), su = f.z0 + f.n * f.ra, r = [[tOf(c[0]), f.z0], [tOf(c[1]), f.z0], [tOf(c[1]), su], [tOf(c[0]), su]], di = bey(Math.min(...q), Math.max(...q)); if (c[1] - c[0] > 1e-6) { if (Math.min(...q) < pv && pv < Math.max(...q)) pezzi.push(r); else if (di != null) oltre.push({k:'s', di, poly:r}); } }
         f.Pr.tr.forEach(t => { const z = f.z0 + (t.k + 1) * f.ra, iv = []; sezScan([t.poly.concat([t.poly[0]])], pv, ax, (a, b) => { const c = clip(a, b); if (c[1] - c[0] > 1e-6) iv.push(c); });
           if (!iv.length) { const q = t.poly.map(o => o[pe]), c = clip(Math.min(...t.poly.map(o => o[ax])), Math.max(...t.poly.map(o => o[ax]))), di = bey(Math.min(...q), Math.max(...q)); if (di == null || c[1] - c[0] < 1e-6) return;
-            const t0 = tOf(c[0]), t1 = tOf(c[1]); oltre.push({k:'s', di, poly:[[t0, z - SEZ_TH], [t1, z - SEZ_TH], [t1, z], [t0, z]]}); return; }
-          iv.forEach(c => { if (z >= f.zcl - SEZ_TESTA) buco(tOf(c[0]), tOf(c[1])); const g = gr[gr.length - 1], l = g && g[g.length - 1], s = l && l.k === t.k - 1 ? Math.abs(l.c[1] - c[0]) < 1e-4 ? 1 : Math.abs(l.c[0] - c[1]) < 1e-4 ? -1 : 0 : 0;
+            const t0 = tOf(c[0]), t1 = tOf(c[1]); oltre.push({k:'s', di, poly:[[t0, z - sp], [t1, z - sp], [t1, z], [t0, z]]}); return; }
+          iv.forEach(c => { if (z >= f.zcl - SEZ_TESTA) buco(tOf(c[0]), tOf(c[1])); const g = gr[gr.length - 1], l = g && g[g.length - 1], s = !palo && l && l.k === t.k - 1 ? Math.abs(l.c[1] - c[0]) < 1e-4 ? 1 : Math.abs(l.c[0] - c[1]) < 1e-4 ? -1 : 0 : 0;
             if (s && (g.length === 1 || g.s === s)) { g.s = s; g.push({k:t.k, z, c}); } else gr.push([{k:t.k, z, c}]); }); });
-        gr.forEach(g => { const top = g.flatMap(({z, c}) => { const [a, b] = g.s === -1 ? [c[1], c[0]] : c; return g.length > 1 ? [[a, z - f.ra], [a, z], [b, z]] : [[a, z], [b, z]]; }); pezzi.push(top.concat(top.slice().reverse().map(([x, z]) => [x, z - SEZ_TH])).map(([x, z]) => [tOf(x), z])); });
+        gr.forEach(g => { const top = g.flatMap(({z, c}) => { const [a, b] = g.s === -1 ? [c[1], c[0]] : c; return g.length > 1 ? [[a, z - f.ra], [a, z], [b, z]] : [[a, z], [b, z]]; }); pezzi.push(top.concat(top.slice().reverse().map(([x, z]) => [x, z - sp])).map(([x, z]) => [tOf(x), z])); });
         return; }
       const rs = f.Pr.ris || [], cross = rs.map(r => { const a = r.a, b = r.b, d = b[H ? 1 : 0] - a[H ? 1 : 0];
         if (Math.abs(d) < 1e-6) return null;   // alzata parallela alla linea
