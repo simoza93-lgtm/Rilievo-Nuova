@@ -1985,7 +1985,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
     if (P.pAon) { const Q = RI[RI.length - 1], e = land(Q, (Q.m - 1) * Q.p, 1, P.pA, P.pAL, n * P.a); arrL = {a:e.a, b:e.b, u:Q.u}; }
   }
   // specchio (gira a sinistra), rotazione, posizione: (x, y) = angolo in basso a sinistra dell'ingombro
-  const mir = st.mano === 'sx' && st.tipo !== 'chiocciola', rot = ((+st.rot || 0) % 360 + 360) % 360;
+  const mir = st.mano === 'sx' && st.tipo !== 'chiocciola', rot = ((st.tipo === 'chiocciola' ? +st.rot || 0 : Math.round((+st.rot || 0) / 90) * 90) % 360 + 360) % 360;
   const q9 = v => rot % 90 ? v : Math.round(v), cs = q9(Math.cos(rot * Math.PI / 180)), sn = q9(Math.sin(rot * Math.PI / 180));   // solo la chiocciola può partire a un angolo qualunque
   const T0 = q => { const x = mir ? -q[0] : q[0], y = q[1]; return [x * cs - y * sn, x * sn + y * cs]; };
   let bb = [Infinity, Infinity, -Infinity, -Infinity];
@@ -2029,7 +2029,7 @@ function stairPrims(st) {
     const sale = st.dir !== 'scende', o = stairRaw(st, sale);
     o.arrs = [mkArrow(sale ? o.path : o.path.slice().reverse(), sale ? 'SALE' : 'SCENDE', sale, o.center, circ)]; return o;
   }
-  const dep = stairRaw(st, true), arr = stairRaw(Object.assign({}, st, {n:st.nA || st.n, a:st.aA || st.a, n1:st.n1A || st.n1, na:st.naA || '', H:st.HA || st.H}), false, dep.bb0);
+  const dep = stairRaw(st, true), arr = stairRaw(Object.assign({}, st, {n:st.nA || st.n, a:st.aA || st.a, n1:st.n1A || st.n1, na:st.naA || '', H:st.HA || (st.aA ? '' : st.H)}), false, dep.bb0);
   // pieni: la rampa che parte fino al taglio e quella che arriva da sotto oltre il taglio; tratteggiate le altre parti
   // (la rampa che sale oltre 1,40 e quella che arriva sotto il taglio), tolte dove cadono sopra una linea piena
   const solid = dep.segs.filter(x => !x.dash).concat(arr.segs.filter(x => !x.dash));
@@ -2058,9 +2058,10 @@ function scTratto(w0, w1) { const st = scAperta(), asse = d => Math.abs(d[0]) > 
 const scRif = s => { const P = stairPrims(s); return s.tipo === 'chiocciola' ? P.center : P.ris[0].a; };
 function scFermo(prima, dopo, d = [0, 0]) { const a = scRif(prima), b = scRif(dopo); dopo.x = r4(num(dopo.x) + a[0] - b[0] + d[0]); dopo.y = r4(num(dopo.y) + a[1] - b[1] + d[1]); }   // d = spostamento della scala di questo piano, da ripetere sugli altri
 // si accosta (entro 0,30 m) alla faccia interna dei muri: se un lato è già accostato, in quella direzione non si muove
-function scAccosta(st, lim = 0.30) { const P = stairPrims(st), r = stP(st).D / 2, c = P.center, b = st.tipo === 'chiocciola' ? [c[0] - r, c[1] - r, c[0] + r, c[1] + r] : P.bbox, m = [null, null];
-  (G.runs || []).forEach(r => { const i = r.H ? 1 : 0, f = (r.H ? r.P.y : r.P.x) + r.o + r.sg * r.t / 2, g = r.sg > 0 ? f - b[i] : f - b[i + 2], lo = axC(r.P, r.H) + r.eA, hi = axC(r.Q, r.H) - r.eB;
-    if (Math.abs(g) <= lim && Math.min(hi, b[3 - i]) - Math.max(lo, b[1 - i]) > 0.01 && (m[i] == null || Math.abs(g) < Math.abs(m[i]))) m[i] = g; });
+const scBox = st => { const P = stairPrims(st), r = stP(st).D / 2, c = P.center; return st.tipo === 'chiocciola' ? [c[0] - r, c[1] - r, c[0] + r, c[1] + r] : P.bbox; };
+function scAccosta(st, com) { const b = scBox(st), b0 = com && scBox(com), m = [null, null];   // com = la scala prima della modifica: si riaccosta solo ai muri che già toccava
+  (G.runs || []).forEach(r => { const i = r.H ? 1 : 0, f = (r.H ? r.P.y : r.P.x) + r.o + r.sg * r.t / 2, g = r.sg > 0 ? f - b[i] : f - b[i + 2], ok = b0 ? Math.abs(r.sg > 0 ? f - b0[i] : f - b0[i + 2]) <= 0.01 : Math.abs(g) <= 0.30, lo = axC(r.P, r.H) + r.eA, hi = axC(r.Q, r.H) - r.eB;
+    if (ok && Math.min(hi, b[3 - i]) - Math.max(lo, b[1 - i]) > 0.01 && (m[i] == null || Math.abs(g) < Math.abs(m[i]))) m[i] = g; });
   if (m[0]) st.x = r4(num(st.x) + m[0]); if (m[1]) st.y = r4(num(st.y) + m[1]); }
 function scCambia(st, fn) { const pl = piano(), com = JSON.parse(JSON.stringify(st)); pushUndo(); fn(st); if (st.ed) { delete st.ed; toast('I gradini spostati a mano sono tornati alla forma automatica.'); }
   scFermo(com, st); scAccosta(st); anchorStair(pl, st); const r0 = scRif(com), r1 = scRif(st), sp = [r1[0] - r0[0], r1[1] - r0[1]]; R.piani.forEach(pp => (pp.stairs || []).forEach(o => { if (o === st || o.link !== st.link) return; const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(st.el)); delete o.ed; scFermo(c, o, sp); anchorStair(pp, o); })); update(true); scBar(); }
@@ -2077,9 +2078,9 @@ function chTratto(d, w0, w1) { const st = scAperta(), P = st && stairPrims(st), 
     const g = Math.min(720, Math.max(30, Math.abs(chTondo(t)))); s.ang = String(g); s.mano = t > 0 ? 'sx' : 'dx'; s.n = String(chGradini(stP(st).D, g)); }
   if (st) scFermo(st, s); else { const q = stairPrims(s).center; s.x = r4(s.x + w0[0] - q[0]); s.y = r4(s.y + w0[1] - q[1]); }
   return s; }
-// dopo ogni cambio di forma: palo fermo (o bordo ancora contro il muro) su tutti i piani; com = le stesse scale com'erano prima
-function chAssetta(st, com) { const L = [st].concat(linkedStairs(st)), dR = Math.abs(stP(st).D - stP(com[0]).D) / 2;
-  let sp = [0, 0]; L.forEach((o, i) => { scFermo(com[i], o, sp); if (o === st && dR > 1e-6) scAccosta(o, Math.max(0.30, dR + 0.01)); if (o === st) { const a = scRif(com[0]), b = scRif(st); sp = [b[0] - a[0], b[1] - a[1]]; } anchorStair(R.piani.find(p => (p.stairs || []).includes(o)), o); }); }
+// chiocciola, e larghezza delle rampe a elementi: dopo ogni cambio di forma palo (o prima alzata) fermo (o bordo ancora contro il muro) su tutti i piani; com = le stesse scale com'erano prima
+function chAssetta(st, com) { const L = [st].concat(linkedStairs(st));
+  let sp = [0, 0]; L.forEach((o, i) => { scFermo(com[i], o, sp); if (o === st) { scAccosta(o, com[0]); const a = scRif(com[0]), b = scRif(st); sp = [b[0] - a[0], b[1] - a[1]]; } anchorStair(R.piani.find(p => (p.stairs || []).includes(o)), o); }); }
 const chCom = st => JSON.parse(JSON.stringify([st].concat(linkedStairs(st))));
 function chCambia(st, v) { const com = chCom(st); pushUndo(); Object.assign(st, v); scTratta(st, 'n'); linkedStairs(st).forEach(o => ['D', 'ang', 'mano', 'rot'].forEach(k => { o[k] = st[k]; })); chAssetta(st, com); update(true); draw(); scBar(); }
 function chPosa(g) { const pl = piano(), st = scAperta(); if (st) return chCambia(st, {D:g.D, ang:g.ang, mano:g.mano, rot:g.rot, n:g.n});
@@ -3331,7 +3332,7 @@ function draw() {
   // scale
   if (!lOff('P')) (pl.pil || []).concat(ui.pilGhost || []).forEach(p => { const on = p === ui.pilGhost || (ui.sel && ui.sel.k === 'pil' && ui.sel.id === p.id) || inM('pil', p.id);
     s += `<polygon class="pil" points="${pilRing(p).map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' ')}" fill="${on ? 'var(--acc)' : 'var(--wP)'}" stroke="${on ? 'var(--acc)' : 'var(--wP)'}" stroke-width="1.2" stroke-linejoin="miter"/>`; });
-  if (!lOff('S')) (pl.stairs || []).forEach(st => { s += stairSvg(st, (ui.sel && ui.sel.k === 's' && ui.sel.id === st.id) || inM('s', st.id), false); });
+  if (!lOff('S')) (pl.stairs || []).forEach(st => { if (ui.scGhost && ui.scGhost.id === st.id) return; s += stairSvg(st, (ui.sel && ui.sel.k === 's' && ui.sel.id === st.id) || inM('s', st.id), false); });
   { const st = ui.placeSc === 'comp' && !ui.scGhost && scAperta(); if (st) { const T = ui.scT || {i:st.el.length - 1, g:false}; s += stairPrims(st).tr.filter(t => t.i === T.i && !!t.g === T.g && t.k < stP(st).n - 1).map(t => `<polygon points="${t.poly.map(q => SX(q[0]) + ',' + SY(q[1])).join(' ')}" fill="var(--acc)" fill-opacity=".16" pointer-events="none"/>`).join(''); } }
   if (ui.scGhost) s += stairSvg(ui.scGhost, false, true);
   // muri della selezione a finestra
@@ -4080,7 +4081,7 @@ function sezScale(c, plans) {
       const z0 = sale ? me.zf : (dn ? dn.zf : me.zf - n * a), top = sale ? (up ? up.zf : me.zf + n * a) : me.zf; flights.push({Pr, n, pp, z0, ra:(top - z0) / n, sup, zcl:inf ? inf.zc : me.zf - me.sol}); };
     if (dir === 'sale' || dir === 'inter') volo(st, true);
     if (dir === 'scende') volo(st, false);
-    if (dir === 'inter') volo(Object.assign({}, st, {n:st.nA || st.n, a:st.aA || st.a, n1:st.n1A || st.n1, na:st.naA || '', H:st.HA || st.H}), false, flights[0] && flights[0].Pr.bb0);
+    if (dir === 'inter') volo(Object.assign({}, st, {n:st.nA || st.n, a:st.aA || st.a, n1:st.n1A || st.n1, na:st.naA || '', H:st.HA || (st.aA ? '' : st.H)}), false, flights[0] && flights[0].Pr.bb0);
     flights.forEach(f => {
       // ogni gradino (anche ad angolo) e ogni pianerottolo è un poligono alla sua altezza, basta tagliarli uno per uno. Chiocciola: gradini sottili e staccati, con il palo al centro
       if (f.Pr.tr) { const buco = (a, b) => { if (f.sup) buchi.push({p:f.sup, t0:Math.min(a, b), t1:Math.max(a, b)}); }, gr = [], palo = f.Pr.palo, sp = palo ? 0.05 : SEZ_TH;
@@ -5465,7 +5466,7 @@ document.addEventListener('input', e => {
   else if (t.dataset.pi) { const p = ui.sel && ui.sel.k === 'pil' && (pl.pil || []).find(x => x.id === ui.sel.id); if (!p) return; undemo(); p[t.dataset.pi] = t.value; update(false); if (t.dataset.re !== undefined) renderSide(); }
   else if (t.dataset.sci) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id), [i, f] = t.dataset.sci.split(':'); if (!sc || !sc.el || !sc.el[i]) return; const com = JSON.parse(JSON.stringify(sc)); undemo(); sc.el[i][f] = t.value; delete sc.ed; scFermo(com, sc); anchorStair(pl, sc); linkedStairs(sc).forEach(o => { const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; scFermo(c, o); }); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); }
   else if (t.dataset.st) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id); if (!sc) return; undemo();
-    const f = t.dataset.st, com = sc.el && f === 'b' && JSON.parse(JSON.stringify(sc)), chC = sc.tipo === 'chiocciola' && ['D', 'ang', 'n', 'mano'].includes(f) && chCom(sc); sc[f] = t.type === 'checkbox' ? t.checked : t.value; if (com) { scFermo(com, sc); anchorStair(pl, sc); }
+    const f = t.dataset.st, chC = (sc.el ? f === 'b' : sc.tipo === 'chiocciola' && ['D', 'ang', 'n', 'mano'].includes(f)) && chCom(sc); sc[f] = t.type === 'checkbox' ? t.checked : t.value;
     if (f === 'tipo' && sc.ed && Object.keys(sc.ed).length) { delete sc.ed; edSync(sc); ui.stEd = null; ui.stK = null; toast('Cambiato il tipo: i gradini ritoccati sono tornati alla forma automatica (Annulla per riaverli).'); }
     if (SC_SYNC.includes(f)) linkedStairs(sc).forEach(o => { o[f] = sc[f]; });
     const on = di => (R.piani[R.cur + di] && (R.piani[R.cur + di].stairs || []).find(o => o.link === sc.link)) || null;
