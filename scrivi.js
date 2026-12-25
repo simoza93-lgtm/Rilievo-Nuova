@@ -138,7 +138,7 @@ const Scrivi = (() => {
   const stesso = (S, r, z) => r.ap || z.ap ? r.ap === z.ap : !!r.A && !!z.A && C.nome(S.M, r.A) === C.nome(S.M, z.A);
   // proposta = l'ultima misura presa di una finestra (o porta) dello stesso tipo; lp, hp e dvp segnano larghezza, altezza e davanzale ancora da misurare
   const PROV = {w: 'lp', h: 'hp', dav: 'dvp'}, tipoAp = a => a.tipo + (a.pt || '') + (a.inc || ''), ultima = (a, k, se) => ((piano().ult || {})[tipoAp(a)] || {})[k] || se;
-  const ricorda = (a, k, v) => { const u = piano().ult = piano().ult || {}; (u[tipoAp(a)] = u[tipoAp(a)] || {})[k] = v; if (k !== 'w') delete a[PROV[k]]; };
+  const ricorda = (a, k, v) => { const u = piano().ult = piano().ult || {}; (u[tipoAp(a)] = u[tipoAp(a)] || {})[k] = v; if (k !== 'w') a[PROV[k]] = 0; };   // 0 = misurata, anche se la larghezza è ancora proposta
   const parziale = (S, a, b) => S.st.par.find(p => !p.persa && ((stesso(S, p.a, a) && stesso(S, p.b, b)) || (stesso(S, p.a, b) && stesso(S, p.b, a))));
   // da questa faccia le nicchie sporgono di tanto; una parziale presa dall'altra faccia (pa) qui è solo ricavata, non scritta (par)
   const oltre = (a, b, e) => Ponte.nicchia(a, e) + Ponte.nicchia(b, meno(e)), vista = (a, b, e, p) => ({pa: p, par: p && Math.abs(Ponte.letta(p) - p.v + oltre(a, b, e)) < .005 ? p : null});
@@ -163,7 +163,7 @@ const Scrivi = (() => {
     m = (inc ? Math.min(Math.max(gh.s0, I.da + rs), Math.max(I.da + rs, I.len - I.db - num(inc.l2) + rs)) : gh.s0) + gh.l / 2, c = giu(I.obl ? apPt(I, m, 0) : I.H ? [I.a.x + m, I.a.y + (I.o || 0)] : [I.a.x + (I.o || 0), I.a.y + m]);
     C.riporta(S, S.u); const w = st.walls[k], qui = C.suSeg(c, w.a, w.b).q, pt = giu([gh.wx, gh.wy]); let o = gh.ap && st.ap.find(o => o.id === gh.ap.cu), tolte = 0;
     if (o) { const n = st.par.length; tieni(p => p.a.ap !== o.id && p.b.ap !== o.id); tolte = n - st.par.length; o.q = qui; }
-    else { const a = {id: uid(), tipo: df.tipo || gh.tipo, d: '', l: df.l, h: df.h || '', dav: df.dav || '', inv: false}; if (/finestra|uscita/.test(a.tipo)) a.hp = 1; if (a.tipo === 'finestra') a.dvp = 1; if (df.pt) a.pt = df.pt; if (df.inc) { a.inc = df.inc; a.l2 = inc.l2; a.l2p = true; }
+    else { const a = {id: uid(), tipo: df.tipo || gh.tipo, d: '', l: df.l, h: df.h || '', dav: df.dav || '', inv: false}; if (/finestra|uscita|ingresso/.test(a.tipo)) a.hp = 1; if (a.tipo === 'finestra') a.dvp = 1; if (df.pt) a.pt = df.pt; if (df.inc) { a.inc = df.inc; a.l2 = inc.l2; a.l2p = true; }
       o = {id: 1 + Math.max(0, ...st.ap.map(o => o.id || 0)), tipo: a.tipo === 'finestra' ? 'F' : 'O', w: num(df.l), lp: 1, q: qui}; a.cu = o.id; (gh.w.ap = gh.w.ap || []).push(a); st.ap.push(o); gh.ap = a; }
     const v = faccia(S, k, pt); o.s = v ? v.s.s : 0;
     if (inc && (!prima || prima.w !== gh.w)) gh.ap.lw = v ? Ponte.latoAp(gh.w, v.n) : undefined;   // posata, o portata su un altro muro: la parte larga va verso la stanza
@@ -321,7 +321,7 @@ const Scrivi = (() => {
       if (!m && !(g.f ? g.ok : r.ok) && r.torna && !inAttesa(r)) { const d = daFare(S, r, g); if (d) it(r, [g.P[d.a], g.P[d.b]], {t: 'g', a: {c: g.c0 + d.a}, b: {c: g.c0 + d.b}}, 1); } }));
     // di un'apertura: larghezza, poi altezza e davanzale (solo quelle posate con questa versione portano il segno)
     const chiesti = new Set(); catene(S).forEach(z => { if (!vale(z.r) || z.hb) return; if (!z.o) { if (!z.par && !z.det) it(z.r, [z.p, z.q], hbPezzo(z), 2); return; } const id = z.o.id, a = Ponte.diAp(id)?.a, va = t => it(z.r, [z.p, z.q], {t, ap: id}, 2);
-      if (z.o.lp) va('w'); if (!a || chiesti.has(id)) return; chiesti.add(id); if (a.hp && /finestra|uscita/.test(a.tipo)) va('h'); if (a.dvp && a.tipo === 'finestra') va('dav'); }); return out; }
+      if (z.o.lp) va('w'); if (!a || chiesti.has(id)) return; chiesti.add(id); if (a.hp && /finestra|uscita|ingresso/.test(a.tipo)) va('h'); if (a.dvp && a.tipo === 'finestra') va('dav'); }); return out; }
   const hbPezzo = z => ({kind: 'c', t: 'p', r: z.r.nome, a: z.a.ap ? z.a : {c: z.a.c}, b: z.b.ap ? z.b : {c: z.b.c}, seg: [z.p, z.q]});
   const quanti = n => n === 1 ? 'manca 1 lato' : 'mancano ' + n + ' lati';
   const motivo = r => { const n = r.lati.filter(l => !l.det).length, B = r.buchi.filter(b => !b.ok), k = B.reduce((s, b) => s + b.lati.filter(l => !l.det).length, 0); return inAttesa(r) ? 'ha una misura in attesa' : !r.torna ? 'le sue misure non tornano tra loro' : n ? quanti(n) : B.length ? 'manca il contorno del vano in mezzo' + (k ? ' (' + quanti(k) + ')' : '') : voci().some(v => v.hb.r === r.nome && v.hb.t === 'g') ? 'manca una diagonale' : 'c’è una misura da rifare'; };

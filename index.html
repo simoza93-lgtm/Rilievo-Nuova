@@ -287,6 +287,7 @@ ol.help li{margin-bottom:4px}
   #scheda .sdt figcaption{font-size:10.5pt;font-weight:bold;margin-bottom:2mm}
   #scheda .sdt svg{display:block}
   #scheda .snote{font-size:8.5pt;color:#687185;margin-top:2mm}
+  #scheda .stab .snote{margin:-3mm 0 4mm}
   #scheda .stab table{font-size:8.5pt}
   #scheda .stab td,#scheda .stab td:first-child,#scheda .stab th{border:1px solid #c8ccd4;padding:1.2mm 1.8mm;width:auto;color:#1c2230;text-align:left}
   #scheda .stab th{background:#eef0f4;font-weight:bold;font-size:8pt;text-transform:none;letter-spacing:0;white-space:normal}
@@ -3913,7 +3914,7 @@ function sezScan(poly, pv, ax, add, l) { const xs = [];
   poly.forEach(r => { for (let i = 0; i < r.length - 1; i++) { const p = r[i], q = r[i + 1], pa = p[1 - ax], qa = q[1 - ax]; if ((pa <= pv) !== (qa <= pv)) xs.push(p[ax] + (pv - pa) / (qa - pa) * (q[ax] - p[ax])); } });
   xs.sort((a, b) => a - b); for (let i = 0; i + 1 < xs.length; i += 2) add(xs[i], xs[i + 1], l); }
 const sezMerge = L => { const o = []; L.slice().sort((a, b) => a[0] - b[0]).forEach(x => { const q = o[o.length - 1]; if (q && x[0] <= q[1] + 1e-6) q[1] = Math.max(q[1], x[1]); else o.push([x[0], x[1]]); }); return o; };
-function sezApertura(ap) { const fin = ap.tipo === 'finestra', h = num(ap.h), dv = num(ap.dav), hp = !(h > 0), dp = fin && !(dv >= 0);   // senza misura: proposta
+function sezApertura(ap) { const fin = ap.tipo === 'finestra', h = num(ap.h), dv = num(ap.dav), hp = !(h > 0) || hDaMis(ap), dp = fin && davDaMis(ap);   // senza misura: proposta
   const z0 = fin ? (dv >= 0 ? dv : 0.90) : 0, hh = h > 0 ? h : fin ? 1.40 : 2.10; return {z0, z1:z0 + hh, p:hp || dp}; }
 const SEZ_INF = {porta:[0], ingresso:[0], finestra:[-0.025, 0.025], uscita:[-0.025, 0.025]};   // linee dell'infisso nel taglio: anta (una), vetro (due); il varco non ha infisso
 const SEZ_TH = 0.30, SEZ_TESTA = 2.0;   // spessore della scala in sezione; sotto questa altezza dal soffitto sotto non si apre il solaio

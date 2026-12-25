@@ -1,4 +1,4 @@
-// Difetti corretti nella scheda, nei calcoli e nell'archivio: node prova-errori.js proposti | totale | duplica | vuoti
+// Difetti corretti nella scheda, nei calcoli e nell'archivio: node prova-errori.js proposti | ingresso | totale | duplica | vuoti
 const apri = require('./aiuti-cdp.js'), prove = {};
 const posa = async (x, cat, tipo, p) => { if (await x.ev(c => ui.apCat !== c, cat)) await x.premi(`[data-cat="${cat}"]`); if (await x.ev(t => ui.place !== t, tipo)) await x.premi(`#appan [data-ap="${tipo}"]`); await x.dito(...(await x.sch([p]))[0]); await x.pausa(100); };
 const vista = x => x.ev(() => { ui.view = {x: -1.5, y: -5.2, s: 70}; draw(); });
@@ -29,6 +29,13 @@ prove.proposti = async x => { await x.nuovo('0,30', '0,10'); await muro(x, [[0, 
   await x.p.fill('[data-ph]', '2,60'); await x.p.press('[data-ph]', 'Tab'); await x.pausa(80); L = await leggi(x); x.esito(alt(L.s.t[0][1]) === '2,60 no', 'altezza bassa: ' + alt(L.s.t[0][1]));
   await x.ev(() => { piano().walls.forEach(w => { w.ap = []; }); piano().cuore.ap = []; piano().cuore.par = []; }); L = await leggi(x); x.esito(amb(L.s.t[0][1]) === '0,00 — no', 'camera senza finestre: resta «no»: ' + amb(L.s.t[0][1])); };
 
+// l'ingresso nasce alto 2,10 e la finestra 1,40: finché non si misurano restano proposte, anche in sezione; l'altezza presa prima della larghezza vale
+prove.ingresso = async x => { await x.nuovo('0,30', '0,10'); await muro(x, [[0, 0], [7, 0], [7, 4], [0, 4], [0, 0]]); await vista(x);
+  await posa(x, 'finestre', 'finestra', [1.5, 4]); await posa(x, 'porte', 'ingresso', [2, .1]); await x.premi('#appan [data-apx]'); await scrivi(x, {t: 'l', f: 0, i: 0}, '700'); await scrivi(x, {t: 'l', f: 0, i: 1}, '400');
+  const id = await x.ev(() => Object.fromEntries(piano().walls.flatMap(w => w.ap || []).map(a => [a.tipo, a.cu]))), riga = async t => (await leggi(x)).s.t[1].find(r => r[1] === t).slice(2), sez = t => x.ev(t => sezApertura(piano().walls.flatMap(w => w.ap || []).find(a => a.tipo === t)).p, t);
+  await scrivi(x, {t: 'w', ap: id.ingresso}, '100'); let r = await riga('Ingresso'); x.esito(r[0] === '1,00' && r[1] === 'da misurare', 'ingresso, misurata solo la larghezza: ' + r.join(' | ')); x.esito(await sez('ingresso'), 'in sezione l’altezza resta proposta');
+  await scrivi(x, {t: 'h', ap: id.ingresso}, '215'); r = await riga('Ingresso'); x.esito(r[1] === '2,15' && !await sez('ingresso'), 'poi misurata: ' + r.join(' | '));
+  await scrivi(x, {t: 'h', ap: id.finestra}, '150'); r = await riga('Finestra'); x.esito(r.join() === 'da misurare,1,50,da misurare', 'altezza presa prima della larghezza: ' + r.join(' | ')); };
 prove.totale = async x => { await x.nuovo('0,30', '0,10'); await muro(x, [[0, 0], [7, 0], [7, 4], [0, 4], [0, 0]]); await muro(x, [[4, 0], [4, 4]]); let L = await leggi(x); const tot = t => { const r = t.find(r => /^Totale/.test(r[0])); return r[0] + ' = ' + r[1] + ' / ' + r[4]; };
   x.esito(L.s.t[0].length === 4 && tot(L.s.t[0]) === 'Totale piano = — / —' && tot(L.c.t[0]) === 'Totale piano = — / —', 'nessun m² noto: ' + tot(L.s.t[0]) + ' ; calcoli ' + tot(L.c.t[0]));
   await scrivi(x, {t: 'l', f: 0, i: 0}, '400'); await scrivi(x, {t: 'l', f: 0, i: 1}, '400'); L = await leggi(x); const noti = L.s.t[0].slice(1, 3).map(r => r[2]).filter(v => v !== '—'), vol = L.s.t[0].slice(1, 3).map(r => r[5]).filter(v => v !== '—'), att = `Totale piano (parziale: manca 1 ambiente) = ${noti[0]} / ${vol[0]} (parziale)`;
