@@ -194,6 +194,9 @@ const Scrivi = (() => {
     const a = hb.t === 'w' && Ponte.diAp(hb.ap)?.a, larga = a && a.inc && v !== null && num(a.l2) <= v + .005;
     if (larga && !a.l2p) { toast(`La luce deve essere più stretta della parte larga (${f2(num(a.l2))}).`); return false; }
     if (hb.t === 'w' && v !== null) { const l = S.rooms.flatMap(giri).flatMap(g => g.lati.filter((l, i) => g.rm.sides[i].segs.includes(z.o.k)))[0]; if (l && l.det && v > C.dist(l.P, l.Q) + .01) { toast(`Il lato è lungo ${f2(C.dist(l.P, l.Q))}: non ci sta.`); return false; } }
+    // solo contro un lato misurato: un lato ricavato può nascondere un dente. Le larghezze ancora proposte non contano
+    if (hb.t === 'p' && v !== null) { const A = [z.a, z.b].filter(x => x.ap).map(x => st.ap.find(o => o.id === x.ap)), k = A[0] && C.apertura(S.M, S.u, A[0])?.k, r = S.rooms.find(r => r.nome === hb.r), m = giri(r).flatMap(g => g.lati.filter((l, i) => g.rm.sides[i].segs.includes(k)))[0]?.mis;
+      if (m && !m.att && !m.rim && v + A.reduce((s, o) => s + (o.lp ? 0 : o.w), 0) > m.v + .01) { toast(`Il lato è lungo ${f2(m.v)}: questa distanza non ci sta.`); return false; } }
     S = inizio(); z = trova(S, hb); tutto = visibile();
     if (hb.t === 'h' || hb.t === 'dav') { if (v === null) z.a[PROV[hb.t]] = 1; else { z.a[hb.t] = t; ricorda(z.a, hb.t, t); } return fine(); }
     if (hb.t === 'w') { if (v === null) z.o.lp = 1; else { z.o.w = v; delete z.o.lp; if (a) ricorda(a, 'w', t); if (larga) a.l2 = fN(v + .4); } return fine(); }

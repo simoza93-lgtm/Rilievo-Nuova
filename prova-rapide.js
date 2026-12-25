@@ -1,4 +1,4 @@
-// Proposte con un tocco e altezze delle finestre: node prova-rapide.js giro | casi | zero
+// Proposte con un tocco e altezze delle finestre: node prova-rapide.js giro | casi | zero | lontana
 // Ordine di Simone: disegna, posa tutte le finestre, poi le misure con «Prossima».
 const apri = require('./aiuti-cdp.js'), prove = {}, {leggi} = new Function(require('fs').readFileSync(__dirname + '/tastierino.js', 'utf8') + ';return Tastierino')();
 const posa = async (x, cat, tipo, p) => { if (await x.ev(c => ui.apCat !== c, cat)) await x.premi(`[data-cat="${cat}"]`); if (await x.ev(t => ui.place !== t, tipo)) await x.premi(`#appan [data-ap="${tipo}"]`); await x.dito(...(await x.sch([p]))[0]); await x.pausa(100); };
@@ -31,5 +31,12 @@ prove.casi = async x => { await casa(x); const [f, f2] = await idF(x), a0 = awai
   const v = await x.ev(() => { piano().walls.forEach(w => (w.ap || []).forEach(a => { delete a.hp; delete a.dvp; })); update(true); return Scrivi.voci().filter(v => 'h dav'.split(' ').includes(v.hb.t)).length; }); x.esito(v === 0, 'finestre dei rilievi già fatti: nessuna domanda in più'); };
 
 prove.zero = async x => { x.esito(JSON.stringify(['060', '0,60', '06', '0', '379', '80', '1000'].map(t => (leggi(t) || {}).v ?? null)) === '[0.6,0.6,null,0,3.79,80,10]', 'senza virgola anche sotto il metro: 060 = 0,60'); await casa(x); await apre(x, {t: 'l', f: 0, i: 0}); for (const c of '060') await x.premi(`#inl [data-k="${c}"]`); const t = await x.ev(() => document.querySelector('#mvTxt').textContent); x.esito(t === '0,60 m', 'dai tasti: ' + t); };
+
+prove.lontana = async x => { await casa(x); const st = () => x.ev(() => piano().cuore.par.length + '/' + ui.undo.length), i = await x.ev(() => { const S = Ponte.S, o = S.st.ap.find(o => Ponte.diAp(o.id).a.tipo === 'porta'), k = C.apertura(S.M, S.u, o).k; return S.rooms[0].rm.sides.findIndex(s => s.segs.includes(k)); });
+  const hb = await x.ev(() => { const z = Scrivi.catene(Ponte.S).find(z => !z.o && z.b.ap && Ponte.diAp(z.b.ap).a.tipo === 'porta' && !z.a.ap); return {t: 'p', a: {c: z.a.c}, b: z.b}; }), id = hb.b.ap;
+  await apre(x, hb); await batti(x, '450'); x.esito(!await ora(x) && /^1/.test(await st()), 'lato non ancora misurato: 4,50 accettata'); await x.premi('#bUndo'); await x.pausa(80);
+  await apre(x, {t: 'l', f: 0, i: (i + 2) % 4}); await batti(x, '400'); await apre(x, hb); await batti(x, '450'); x.esito(!await ora(x), 'lato solo ricavato (può esserci un dente): accettata'); await x.premi('#bUndo'); await x.pausa(80);
+  await apre(x, {t: 'l', f: 0, i}); await batti(x, '400'); const p = await st(); await apre(x, hb); await batti(x, '450'); x.esito(!!await ora(x) && await st() === p && /4,00.*non ci sta/.test(await x.ev(() => document.querySelector('#toast').textContent)), 'lato misurato 4,00: 4,50 rifiutata, si riscrive subito: ' + await x.ev(() => document.querySelector('#toast').textContent)); await x.ev(() => closeInline(false));
+  await apre(x, hb); await batti(x, '350'); x.esito(!await ora(x), '3,50 con larghezza ancora proposta: accettata'); await x.premi('#bUndo'); await x.pausa(80); await apre(x, {t: 'w', ap: id}); await batti(x, ''); await apre(x, hb); await batti(x, '350'); x.esito(!!await ora(x), '3,50 più porta 0,80 misurata: rifiutata'); await x.ev(() => closeInline(false)); await apre(x, hb); await batti(x, '320'); x.esito(!await ora(x), '3,20 più 0,80 = 4,00: accettata'); };
 
 (async () => { const x = await apri(); await x.p.setViewportSize({width: 1280, height: 800}); for (const k of process.argv[2] ? [process.argv[2]] : Object.keys(prove)) { console.log('== ' + k); await prove[k](x); } await x.fine(); })().catch(e => { console.log('CRASH', e.message.slice(0, 600)); process.exit(1); });
