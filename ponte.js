@@ -41,7 +41,7 @@ const Ponte = (() => {
     [...voti].map(([v, n]) => { const [i, id] = v.split('|'), o = N0.get(id); return {i: +i, id, n, d: o ? lung(P[i], [o.x, o.y]) : 1e9}; }).sort((a, b) => b.n - a.n || a.d - b.d).forEach(v => { if (!ids[v.i] && !presi.has(v.id)) { ids[v.i] = v.id; presi.add(v.id); } });
     const vecchieAp = new Map(pl.walls.flatMap(w => w.ap || []).filter(a => a.cu).map(a => [a.cu, a]));
     pl.nodes = P.map((p, i) => ({id: ids[i] = ids[i] || uid(), x: r4(p[0]), y: r4(p[1])}));
-    pl.walls = M.W.map((w, k) => { const x = diK[k], d = u[M.run[k]].d + w.off; Object.assign(x, {a: ids[giro[k][0]], b: ids[giro[k][1]], cid: w.id, filo: '', mis: '', rif: 'int', cs: w.th, ap: (x.ap || []).filter(a => a.sc)});
+    pl.walls = M.W.map((w, k) => { const x = diK[k], d = u[M.run[k]].d + w.off; Object.assign(x, {a: ids[giro[k][0]], b: ids[giro[k][1]], cid: w.id, filo: '', mis: '', rif: 'int', cs: w.th, ap: []});
       delete x.obl; delete x.ca; if (w.o) x.obl = true; else x.ca = r4(w.H ? -d - pl.cuo[1] : d - pl.cuo[0]); return x; });
     base(pl);
     // porte e finestre: la posizione è quella del cuore, tutto il resto (tipo, verso, altezze) resta dell'app
@@ -121,6 +121,14 @@ const Ponte = (() => {
       if (pc.nx) pc.nx.pos = {k: L.key, v: fN(p.v), prev: pc.pv ? pc.pv.id : ''}; else pl.fl[L.key] = fN(p.v); }));
     st.par.forEach(p => { if (!p.persa && !p.q && !fatte.has(p)) persi.push('parziale ' + fN(p.v)); }); return ch; }
 
+  // il varco di una scala è un'apertura del cuore come le altre, così si misura e dà le parziali; posto e larghezza non misurati li decide syncVarchi, qui passano al cuore
+  function varchi(pl) { const st = pl.cuore, {M} = S, T = topo(pl), app = new Map(pl.walls.flatMap(w => w.ap || []).filter(a => a.cu).map(a => [a.cu, a]));
+    st.ap.filter(o => o.sc).forEach(o => { const a = app.get(o.id); if (a && a.sc) return; delete o.sc; if (a) return; st.ap = st.ap.filter(x => x !== o); st.par = st.par.filter(p => p.a.ap !== o.id && p.b.ap !== o.id); });
+    pl.walls.forEach((w, k) => (w.ap || []).filter(a => a.sc).forEach(a => { let o = st.ap.find(o => o.id === a.cu); if (!o) { a.cu = 1 + Math.max(0, ...st.ap.map(o => o.id || 0)); st.ap.push(o = {id: a.cu, tipo: 'O', w: num(a.l), lp: 1}); }
+      o.sc = 1; if (o.lp) o.w = num(a.l); if (!a.dp) return;
+      const I = T.info.get(w.id), x0 = axC(I.a, I.H), f = (I.da + num(a.d) + o.w / 2) / (axC(I.b, I.H) - x0), m = M.W[k], dritto = pl.nodes[m.a].id === w.a, A = M.N[m.a].p, B = M.N[m.b].p;
+      o.k = k; o.t = dritto ? f : 1 - f; o.q = [A[0] + (B[0] - A[0]) * o.t, A[1] + (B[1] - A[1]) * o.t]; const s = (pl.stairs || []).find(s => s.id === a.sc), b = objBox(s); o.s = Scrivi.davanti(S, k, [(b[0] + b[2]) / 2 + pl.cuo[0], -((b[1] + b[3]) / 2 + pl.cuo[1])]); })); }
+
   /* ---- a disegno finito: m² del cuore, nomi, e segnaposto rimessi per la prossima modifica ---- */
   function dopo(pl) { const st = pl.cuore, {M} = S, T = G.T, prec = new Map(st.ap.filter(o => o.seg).map(o => [o.seg, o])), casa = []; st.ap = veri(st); let id = Math.max(0, ...st.ap.map(o => o.id || 0));
     S.rooms.forEach(r => { const i = G.compAt(...A(pl, r.c)), c = G.comps[i], z = (pl.rooms || []).find(z => z._c === i); if (!c || !z) { persi.push('stanza ' + r.nome); return; } c.area = r.area; c.det = r.ok; z.nome = z.cn = r.nome; });
@@ -137,7 +145,7 @@ const Ponte = (() => {
     // chi non è stato spostato a mano resta riferito ai muri di prima, se non ne è nato uno più vicino; chi ha perso il suo muro (cancellato) va con gli altri che l'hanno perso ed erano lì accanto (1 m)
     const traverse = (a, b) => Math.abs(a.fc.n[0] * b.fc.n[1] - a.fc.n[1] * b.fc.n[0]) > .35, scarto = (f, p) => r4(f.n[0] * p[0] + f.n[1] * p[1] - f.d);
     const assi = (cand, s, fermo, b) => { const pr = fermo ? ['1', '2'].map(e => prec.get(s + ':' + e)).filter(c => c && c.k >= 0) : []; return ['x', 'y'].map(ax => { const c = cand.find(c => c.ax === ax), stesso = q => cand.find(c => c.ax === ax && c.k === q.k && c.s === (opposta(c.fc.n, q) ? -q.s : q.s)); if (!c || !pr.length || nuovi.has(c.k)) return c;
-      const p = pr.find(p => p.ax === ax); if (p) return stesso(p) || c; const i = ax === 'x' ? 0 : 1, v = casa.find(z => z.ax === ax && Math.max(z.b[i] - b[i + 2], b[i] - z.b[i + 2]) < 1), q = v && stesso(v.c); if (q) return q; casa.push({ax, b, c}); return c; }).filter(Boolean).sort((a, b) => a.pt - b.pt).filter((c, i, L) => !i || traverse(c, L[0])); };
+      const p = pr.find(p => p.ax === ax); if (p) return stesso(p) || c; const i = ax === 'x' ? 0 : 1, v = casa.find(z => z.ax === ax && Math.max(z.b[i] - b[i + 2], b[i] - z.b[i + 2]) < 1), q = v && stesso(v.c); if (q) return q; casa.push({ax, b, c}); return c; }).filter(Boolean).filter((c, i, L) => !L[1] || traverse(...L) || c === (L[0].pt <= L[1].pt ? L[0] : L[1])); };
     lista(pl).forEach(([s, o]) => { const v = [num(o.x), num(o.y)], cand = facce(ingombro(s, o)); let due = null;
       if (s[0] === 'q') { const c = cand.filter(c => c.dd < 0.01 && c.gap < 0.6).sort((a, b) => a.gap - b.gap), y = c[0] && c.find(x => C.inc(c[0].fc, x.fc)); if (y) due = [c[0], y]; }
       const sp = !!due; (due || assi(cand, s, mossi.has(s), ingombro(s, o))).forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, Object.assign({v, s: c.s, n: c.fc.n.map(r4), e: c.e}, sp ? {sp: 1} : {ax: c.ax, d: scarto(c.fc, v)}))); });
@@ -148,5 +156,5 @@ const Ponte = (() => {
     (pl.notes || []).forEach(n => { const x = num(n.x), y = num(n.y); ricorda('n:' + n.id, [x, y, x, y], stz(x, y)); });
     G.comps.forEach(c => { if (c.rec) ricorda('k:' + c.rec.id, inch.get('k:' + c.rec.id) || c.bbox, c.id); }); ricorda('k:', inch.get('k:') || [0, 0, 0, 0]); }
   const vani = pl => S.rooms.flatMap(r => r.buchi.map(b => [b.P.map(p => A(pl, p))]));   // già tolti dai m²: un pilastro posato sopra non si toglie due volte
-  return {sync, dopo, A, veri, vani, get S() { return S; }, get persi() { return persi; }};
+  return {sync, dopo, varchi, A, veri, vani, get S() { return S; }, get persi() { return persi; }};
 })();
