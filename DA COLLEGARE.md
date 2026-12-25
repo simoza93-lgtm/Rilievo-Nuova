@@ -7,12 +7,7 @@ L'elenco vero è `BLOCCHI` in cima a `scrivi.js`: collegato un comando, si togli
 
 | Comando | Dove | Nota |
 |---|---|---|
-| Sistema inclinando un muro | pannelli | gruppo 6 |
-| Rendi la stanza fuori squadra | pannello della stanza | gruppo 6 |
-| Rendi obliquo o dritto un muro | pannello del muro | gruppo 6; i muri obliqui si disegnano già |
-| Riporta la scala sugli altri piani | pannello della scala | gruppo 7 |
-| Varco della scala nel solaio | pannello della scala | gruppo 8 |
-| Importa DXF | rilievo nuovo e pannello Sfondo | gruppo 8 |
+| Importa DXF | rilievo nuovo e «Aggiungi piano» | già collegato e provato (`prova-dxf.js`), chiuso finché non è rifinito su una pianta vera |
 
 ## Voci tolte dal pannello del muro
 
@@ -23,7 +18,7 @@ Le misure si scrivono toccando i numeri in pianta. Le facciate esterne si fanno 
 ## Stato dei gruppi
 
 0 sicurezza, 1 disegno e annulla/ripeti, 2 misure e dente, 3 porte e finestre, 4 cancellazioni, 5 tipo e spessore: collegati e provati.
-6–8 da fare.
+6 muri obliqui, 7 scala sugli altri piani, 8 varco, 9 incassate: collegati e provati. DXF: collegato, chiuso.
 
 Agganci: messe le modifiche 3, 4 e 5 di `moduli/snap-app/patch.js`. In più, in `track()`, un tratto che parte dritto si sgancia subito
 dal livello di partenza: prima un dente di 0,30 tirato in fretta spariva.

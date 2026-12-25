@@ -87,4 +87,4 @@ prove.errori = async x => { await dueCasi(x, .06, false); const r = await x.ev((
     const c = Cuore.calcola; let i = 0; Cuore.calcola = s => { if (++i === 3) throw Error('prova'); return c(s); }; try { copyWalls(piano(), R.piani[1], piano().walls); } catch (e) { out.e = e.message; } finally { Cuore.calcola = c; } out.copia = JSON.stringify(R) === k; return out; });
   x.esito(!r.dxo0 && r.n === null && r.dxf, 'DXF che si rompe su un rilievo fatto a mano: identico a prima'); x.esito(r.e === 'prova' && r.copia, 'copia che si rompe a metà: identico a prima ' + JSON.stringify(r)); await sano(x, 'dopo gli errori'); };
 
-(async () => { const x = await apri(); try { await prove[process.argv[2]](x); } catch (e) { x.esito(false, 'interrotta: ' + e.stack.slice(0, 700) + ' · ' + x.passo); await x.foto('errore'); } await x.fine(); })();
+(async () => { const x = await apri(); await x.ev(() => { delete Scrivi.BLOCCHI['#bDxf,[data-pdxf]']; }); /* pronto ma chiuso finché non è rifinito */ try { await prove[process.argv[2]](x); } catch (e) { x.esito(false, 'interrotta: ' + e.stack.slice(0, 700) + ' · ' + x.passo); await x.foto('errore'); } await x.fine(); })();
