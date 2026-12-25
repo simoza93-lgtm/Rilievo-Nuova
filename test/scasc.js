@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   await p.click('[data-cat="scale"]'); await p.click('#appan [data-ap="sc:asc"]');
   { const bx = await p.evaluate(()=>{ const r = $('#svg').getBoundingClientRect(); return [r.left + SX(2.4), r.top + SY(2.4)]; }); await p.mouse.move(bx[0], bx[1]); await p.mouse.down(); await p.mouse.move(bx[0] + 6, bx[1], {steps:3}); await p.mouse.up(); await p.waitForTimeout(150); }
   const info = () => p.evaluate(() => { const s = piano().stairs[0], P = stairPrims(s), S = stP(s), r2 = v => +v.toFixed(2);
-    return {tipo:s.tipo, rampe:S.nr, alzate:S.n, perRampa:S.ms.join('-'), ingombro:[r2(P.bbox[2] - P.bbox[0]), r2(P.bbox[3] - P.bbox[1])], vano:P.lift ? r2(P.lift.area) : null, pareti:P.lift ? P.lift.walls.length : 0,
+    return {tipo:s.tipo, rampe:S.nr, alzate:S.n, perRampa:S.ms.join('-'), ingombro:[r2(P.bbox[2] - P.bbox[0]), r2(P.bbox[3] - P.bbox[1])], vano:P.lift ? r2(P.lift.area) : null, pareti:P.lift ? P.lift.walls.flat().length : 0,
       fuori:P.fit.map(f => [f.i, r2(f.L), r2(f.side)]), foro:r2(G.comps[0].foro), ok:stCheck(s).okBl}; });
   out.posata = await info();
   await p.click('text=Adatta'); await p.waitForTimeout(150); await p.screenshot({path:OUT + '/scasc.png'});

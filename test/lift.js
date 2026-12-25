@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   await p.click('[data-cat="scale"]'); await p.click('#appan [data-ap="sc:lift"]');
   { const bx = await p.evaluate(()=>{ const r = $('#svg').getBoundingClientRect(); return [r.left + SX(1.25), r.top + SY(1.2)]; }); await p.mouse.move(bx[0], bx[1]); await p.mouse.down(); await p.mouse.move(bx[0] + 6, bx[1], {steps:3}); await p.mouse.up(); await p.waitForTimeout(150); }
   const info = () => p.evaluate(() => { const s = piano().stairs[0], P = stairPrims(s), r2 = v => +v.toFixed(2), d = P.lift.door[0];
-    return {tipo:s.tipo, ingombro:[r2(P.bbox[0]), r2(P.bbox[1]), r2(P.bbox[2]), r2(P.bbox[3])], pareti:P.lift.walls.length, frecce:P.arrs.length, numeri:P.nums.length,
+    return {tipo:s.tipo, ingombro:[r2(P.bbox[0]), r2(P.bbox[1]), r2(P.bbox[2]), r2(P.bbox[3])], pareti:P.lift.walls.flat().length, frecce:P.arrs.length, numeri:P.nums.length,
       porta:Math.abs(d[1][0] - d[0][0]) > Math.abs(d[1][1] - d[0][1]) ? (d[0][1] < (P.bbox[1] + P.bbox[3]) / 2 ? 'sotto' : 'sopra') : (d[0][0] < (P.bbox[0] + P.bbox[2]) / 2 ? 'sinistra' : 'destra'),
       superficie:r2(G.comps[0].area - G.comps[0].foro), foro:r2(G.comps[0].foro)}; });
   out.posato = await info(); out.toast = await p.evaluate(() => $('#toast').textContent);
