@@ -242,6 +242,9 @@ const Cuore = (() => {
     const f = m.v / p, nuovo = [m.A.a, m.A.b, m.B.a, m.B.b].some(k => M.W[k].j);   // la posizione di un dente appena creato è ancora da misurare: niente domande
     if (!nuovo && !(m.fili || []).some(f => M.W[f.k].t === 'S') && altre.length >= 3 && Math.abs(m.v - p) > 0.6 && (f < 0.77 || f > 1.3)) { const c = candidati(S, altre, m, u, Math.abs(m.v - p)); return {tipo: 'dubbio', prev: p, cand: c}; }
     return {ok: true, prev: p}; }
+  // misura che non torna: quanto verrebbe dalle altre, solo se senza di lei la stanza chiude davvero (con due errori non si può dire)
+  function verrebbe(S, m) { const {M} = S, altre = S.st.mis.filter(x => x !== m && !x.persa && !x.att), u = solve(M, altre); if (altre.some(x => x.st === m.st && Math.abs(val(M, u, x) - x.v) > 0.05)) return null;
+    return base(M, u, altre)(() => val(M, u, m)) ? val(M, u, m) : null; }
   function candidati(S, altre, m, u0, salto) { const {M} = S, tutte = altre.concat([m]), out = [], mr = new Set([M.run[m.A.a], M.run[m.A.b], M.run[m.B.a], M.run[m.B.b]]), stanza = S.rooms.find(r => r.rm.cor.some(c => nome(M, c) === nome(M, m.A)));
     // dove arriva solo una ringhiera, senza cambiare stanza dentro casa, il dente è meno probabile che tra due stanze
     const dentroCasa = k => M.rooms.filter(r => !r.est && tratti(r).includes(k)).map(r => M.rooms.indexOf(r)).join(), attacco = tg => { const r = M.R[tg.r]; return M.N[r.nodi[tg.i + 1]].w.some(k => sott(M.W[k])) && dentroCasa(r.segs[tg.i]) === dentroCasa(r.segs[tg.i + 1]); };
@@ -288,6 +291,6 @@ const Cuore = (() => {
   function togliMuro(S, k) { const {st} = S, via = new Set((st.ap || []).filter(o => (apertura(S.M, S.u, o) || {}).k === k).map(o => o.id)); riporta(S, S.u); st.walls.splice(k, 1); if (!via.size) return st;
     st.ap = st.ap.filter(o => !via.has(o.id)); st.par = (st.par || []).filter(p => !via.has(p.a.ap) && !via.has(p.b.ap)).sort((a, b) => !!a.nt - !!b.nt); return st; }
   const riprova = st => { for (let g = 0; g < 9; g++) { const S = calcola(st), m = st.mis.find(m => m.att && !m.persa && valuta(S, m).ok); if (!m) return S; delete m.att; } return calcola(st); };   // una misura in attesa entra appena torna
-  return {fili, dove, accosta, togliMuro, distanza, centro, misura, apertura, dente, applica, asse, build, calcola, solve, valuta, riporta, riprova, val, pt, dist, sub, dot, len, norm, suSeg, inc, dentro, area, nome, verso, TOL};
+  return {fili, dove, accosta, togliMuro, distanza, centro, misura, apertura, dente, applica, asse, build, calcola, solve, valuta, verrebbe, riporta, riprova, val, pt, dist, sub, dot, len, norm, suSeg, inc, dentro, area, nome, verso, TOL};
 })();
 if (typeof module !== 'undefined') module.exports = Cuore;
