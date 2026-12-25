@@ -2996,7 +2996,9 @@ function guideNext() { const g = ui.guide; if (!g) return; const C = G.comps || 
   if (!inR.length) { const rooms = [...new Set(L.map(x => x.comp))], ref = C[g.room] ? cen(C[g.room]) : null;
     rooms.sort((a, b) => { const A = cen(C[a]), B = cen(C[b]); return ref ? Math.hypot(A[0] - ref[0], A[1] - ref[1]) - Math.hypot(B[0] - ref[0], B[1] - ref[1]) : (B[1] - A[1]) || (A[0] - B[0]); });
     g.room = rooms[0]; inR = L.filter(x => x.comp === g.room); }
-  const dopo = x => x.ord ?? (x.hb.kind === 'r' ? 0 : 1); inR.sort((a, b) => (dopo(a) - dopo(b)) || (a.ang - b.ang)); const it = inR[0]; g.cur = it.k; g.left = L.length;
+  const dopo = x => x.ord ?? (x.hb.kind === 'r' ? 0 : 1); inR.sort((a, b) => (dopo(a) - dopo(b)) || (a.ang - b.ang));
+  // altezza e davanzale subito dopo la larghezza della stessa finestra
+  const it = inR.find(x => g.ap && x.hb.ap === g.ap && (x.hb.t === 'h' || x.hb.t === 'dav')) || inR[0]; g.ap = it.hb.ap; g.cur = it.k; g.left = L.length;
   const al = (it.a + it.b) / 2;
   draw(); updGuide(); openInline(Object.assign({}, it.hb, {P:[[it.H ? al : it.face, it.H ? it.face : al]]})); }
 
@@ -3799,10 +3801,10 @@ function openInline(hb) {
   const via = resta => { done = true; pop.remove(); ui.inl = null; if (!resta) rivedi(); };
   const close = skip => { if (done) return; via(skip && !!ui.guide);
     if (ui.guide) { if (skip) { ui.guide.skip.add(ui.guide.cur); setTimeout(guideNext, 30); return; } ui.guide = null; updGuide(); } draw(); };
-  const valido = v => (kind === 'c' && hb.t === 'p') || kind === 'p' || kind === 'sp' || kind === 'ris' || kind === 'pil' ? num(v) >= 0 : num(v) > 0;
+  const valido = v => cu && (hb.t === 'h' || hb.t === 'dav') ? num(v) >= (hb.t === 'h' ? .01 : 0) && num(v) < 10 : (kind === 'c' && hb.t === 'p') || kind === 'p' || kind === 'sp' || kind === 'ris' || kind === 'pil' ? num(v) >= 0 : num(v) > 0;
   const commit = (v, avanti) => {
     if (done) return;
-    if (avanti && !ui.guide) { const r = cu ? (pl.rooms || []).find(z => z.cn === hb.r) : null, f = [...focusComps()]; ui.guide = {skip:new Set(), room:r ? r._c : f.length ? f[0] : null, cur:key}; }   // da qui in poi è «Prossima»
+    if (avanti && !ui.guide) { const r = cu ? (pl.rooms || []).find(z => z.cn === hb.r) : null, f = [...focusComps()]; ui.guide = {skip:new Set(), room:r ? r._c : f.length ? f[0] : null, cur:key, ap:hb.ap}; }   // da qui in poi è «Prossima»
     via(!!ui.guide); const uguale = v === old || (v && old && num(v) === num(old));
     if (cu && uguale && Scrivi.ripensa(hb)) return;   // misura in attesa confermata: si riapre la sua domanda
     if (uguale) { draw(); if (ui.guide) { ui.guide.skip.add(ui.guide.cur); setTimeout(guideNext, 30); } return; }
@@ -3829,7 +3831,7 @@ function openInline(hb) {
     update(true);
     if (ui.guide) setTimeout(guideNext, 30);
   };
-  const pop = Tastierino.apri({sub:gdx + sub, old, ph, guida:!!ui.guide, poi:kind !== 'il' && kind !== 'par' && guideCount() > 0, valido, dubbio:cu && (v => Scrivi.dubbio(hb, v)), conferma:commit, chiudi:close});
+  const pop = Tastierino.apri({sub:gdx + sub, old, ph, acc:cu ? cu.acc : kind === 'w2' && !old ? ph.replace('prop. ', '') : '', guida:!!ui.guide, poi:kind !== 'il' && kind !== 'par' && guideCount() > 0, valido, dubbio:cu && (v => Scrivi.dubbio(hb, v)), conferma:commit, chiudi:close});
   ui.inl = {key, hb}; scopri(cu ? cu.seg : hb.P || (bx ? [[WX(bx[0] + 15), WY(bx[1] + 10)]] : [])); draw();
 }
 
@@ -4815,7 +4817,7 @@ function renderMsgs() {
   el.innerHTML = `<div class="cardh">Controlli</div>` + (piano().walls.length ? (list.map(m).join('') || '<div class="msg o">Nessuna incongruenza evidente.</div>') : '<div class="mut">Ancora nessun muro.</div>');
 }
 function setW(w, path, v) { const ps = path.split('.'); if (ps[0] === 'ap') { const x = w.ap.find(y => y.id === ps[1]); if (x) { x[ps[2]] = v;
-  if (ps[2] === 'd') { delete x.pos; if (String(v).trim()) delete x.dp; } if (ps[2] === 'l' && String(v).trim()) delete x.lp;
+  if (ps[2] === 'd') { delete x.pos; if (String(v).trim()) delete x.dp; } if (ps[2] === 'l' && String(v).trim()) delete x.lp; if ((ps[2] === 'h' || ps[2] === 'dav') && piano().cuore && num(v) >= 0) Scrivi.ricorda(x, ps[2], v);
   if (ps[2] === 'l2') { if (String(v).trim()) delete x.l2p; else { x.l2 = fN((num(x.l) || 1.20) + 0.40); x.l2p = true; } }
   if (ps[2] === 'inc' && v) { if (!(num(x.l2) > num(x.l))) { x.l2 = fN((num(x.l) || 1.20) + 0.40); x.l2p = true; }   // parte larga proposta: 20 cm per lato
     if (x.lw !== 1 && x.lw !== -1) { const o = (G.ops || []).find(q => q.ap === x); x.lw = o && o.side ? o.side : 1; } } } } else { if (ps[0] === 'mis' && isObl(w)) return setMeasure(piano(), 'o', w.id, v); if (ps[0] === 'rient' && isObl(w)) return setMeasure(piano(), 'e', w.id, v); if (ps[0] === 'tipo' && v === 'X' && !(num(w.sp) > 0.02)) w.sp = f2(thick(w)); w[ps[0]] = v; } }

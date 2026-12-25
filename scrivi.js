@@ -136,6 +136,9 @@ const Scrivi = (() => {
   /* ---- porte e finestre ---- */
   const nomeAp = id => { const a = piano().walls.flatMap(w => w.ap || []).find(a => a.cu === id); return a ? apLab(a.tipo, a) : 'Apertura'; };
   const stesso = (S, r, z) => r.ap || z.ap ? r.ap === z.ap : !!r.A && !!z.A && C.nome(S.M, r.A) === C.nome(S.M, z.A);
+  // proposta = l'ultima misura presa di una finestra (o porta) dello stesso tipo; lp, hp e dvp segnano larghezza, altezza e davanzale ancora da misurare
+  const PROV = {w: 'lp', h: 'hp', dav: 'dvp'}, tipoAp = a => a.tipo + (a.pt || '') + (a.inc || ''), ultima = (a, k, se) => ((piano().ult || {})[tipoAp(a)] || {})[k] || se;
+  const ricorda = (a, k, v) => { const u = piano().ult = piano().ult || {}; (u[tipoAp(a)] = u[tipoAp(a)] || {})[k] = v; if (k !== 'w') delete a[PROV[k]]; };
   const parziale = (S, a, b) => S.st.par.find(p => !p.persa && ((stesso(S, p.a, a) && stesso(S, p.b, b)) || (stesso(S, p.a, b) && stesso(S, p.b, a))));
   // da questa faccia le nicchie sporgono di tanto; una parziale presa dall'altra faccia (pa) qui è solo ricavata, non scritta (par)
   const oltre = (a, b, e) => Ponte.nicchia(a, e) + Ponte.nicchia(b, meno(e)), vista = (a, b, e, p) => ({pa: p, par: p && Math.abs(Ponte.letta(p) - p.v + oltre(a, b, e)) < .005 ? p : null});
@@ -160,7 +163,7 @@ const Scrivi = (() => {
     m = (inc ? Math.min(Math.max(gh.s0, I.da + rs), Math.max(I.da + rs, I.len - I.db - num(inc.l2) + rs)) : gh.s0) + gh.l / 2, c = giu(I.obl ? apPt(I, m, 0) : I.H ? [I.a.x + m, I.a.y + (I.o || 0)] : [I.a.x + (I.o || 0), I.a.y + m]);
     C.riporta(S, S.u); const w = st.walls[k], qui = C.suSeg(c, w.a, w.b).q, pt = giu([gh.wx, gh.wy]); let o = gh.ap && st.ap.find(o => o.id === gh.ap.cu), tolte = 0;
     if (o) { const n = st.par.length; tieni(p => p.a.ap !== o.id && p.b.ap !== o.id); tolte = n - st.par.length; o.q = qui; }
-    else { const a = {id: uid(), tipo: df.tipo || gh.tipo, d: '', l: df.l, h: df.h || '', dav: df.dav || '', inv: false}; if (df.pt) a.pt = df.pt; if (df.inc) { a.inc = df.inc; a.l2 = inc.l2; a.l2p = true; }
+    else { const a = {id: uid(), tipo: df.tipo || gh.tipo, d: '', l: df.l, h: df.h || '', dav: df.dav || '', inv: false}; if (/finestra|uscita/.test(a.tipo)) a.hp = 1; if (a.tipo === 'finestra') a.dvp = 1; if (df.pt) a.pt = df.pt; if (df.inc) { a.inc = df.inc; a.l2 = inc.l2; a.l2p = true; }
       o = {id: 1 + Math.max(0, ...st.ap.map(o => o.id || 0)), tipo: a.tipo === 'finestra' ? 'F' : 'O', w: num(df.l), lp: 1, q: qui}; a.cu = o.id; (gh.w.ap = gh.w.ap || []).push(a); st.ap.push(o); gh.ap = a; }
     const v = faccia(S, k, pt); o.s = v ? v.s.s : 0;
     if (inc && (!prima || prima.w !== gh.w)) gh.ap.lw = v ? Ponte.latoAp(gh.w, v.n) : undefined;   // posata, o portata su un altro muro: la parte larga va verso la stanza
@@ -170,7 +173,8 @@ const Scrivi = (() => {
   /* ---- la casella che si sta scrivendo (hb): si ritrova per nome della stanza e posto, mai per riferimento a un calcolo vecchio ---- */
   const rif = x => x && (x.ap ? 'a' + x.ap + (x.e || '') : x.x ? x.x.join('_') : (x.r || '') + x.c), chiave = hb => ['c', hb.t, hb.r, hb.f, hb.i, hb.m, hb.ap || hb.id, rif(hb.a), rif(hb.b)].join(':');
   function trova(S, hb) { const st = S.st, r = S.rooms.find(r => r.nome === hb.r), pt = c => C.pt(S.M, S.u, c);
-    if (hb.t === 'w') { const o = st.ap.find(o => o.id === hb.ap), z = o && C.apertura(S.M, S.u, o); return z && {o, v: o.lp ? null : o.w, seg: [piu(z.c, z.e, -o.w / 2), piu(z.c, z.e, o.w / 2)], testo: (Ponte.diAp(o.id)?.a.inc ? 'Luce, la parte stretta · ' : 'Larghezza · ') + nomeAp(o.id)}; }
+    if (hb.t === 'w') { const o = st.ap.find(o => o.id === hb.ap), z = o && C.apertura(S.M, S.u, o); const a = z && Ponte.diAp(o.id)?.a; return z && {o, v: o.lp ? null : o.w, acc: o.lp && a ? ultima(a, 'w', fN(o.w)) : '', seg: [piu(z.c, z.e, -o.w / 2), piu(z.c, z.e, o.w / 2)], testo: (Ponte.diAp(o.id)?.a.inc ? 'Luce, la parte stretta · ' : 'Larghezza · ') + nomeAp(o.id)}; }
+    if (hb.t === 'h' || hb.t === 'dav') { const w = trova(S, {...hb, t: 'w'}), a = w && Ponte.diAp(hb.ap)?.a, no = a && a[PROV[hb.t]]; return a && {a, v: no ? null : num(a[hb.t]), acc: no ? ultima(a, hb.t, a[hb.t]) : '', seg: w.seg, testo: (hb.t === 'h' ? 'Altezza · ' : 'Davanzale · ') + nomeAp(hb.ap)}; }
     if (hb.t === 'm') { const m = st.mis[hb.m]; return m && !m.persa && {vecchia: m, base: m, v: m.v, seg: [pt(m.A), pt(m.B)], testo: m.q ? 'Quota libera' : (m.diag ? 'Diagonale · ' : 'Misura su più lati · ') + (m.st || '')}; }
     if (hb.t === 'n') { const d = (piano().dims || []).find(d => d.id === hb.id); return d && {d, v: num(d.v), seg: [d.a, d.b].map(e => giu([e.x, e.y])), testo: 'Quota libera · vale solo come nota'}; }
     if (hb.t === 'q') { const L = ganci(S), f = x => L.find(y => x.ap ? y.ap === x.ap && y.e === x.e && (!x.s || y.s === x.s) : x.x ? C.dist(y.P, x.x) < .01 : y.r === x.r && y.c === x.c), a = f(hb.a), b = f(hb.b), q = {H: hb.H, o: hb.o}; return a && b && {a, b, q, nota: hb.nota, base: a.A && b.A && {A: a.A, B: b.A, q}, v: null, seg: [a.P, b.P], testo: 'Quota libera' + (hb.nota ? ' · vale solo come nota: ' + hb.nota : '')}; }
@@ -181,17 +185,18 @@ const Scrivi = (() => {
     const p = parziale(S, a, b), es = x => x.ap ? C.apertura(S.M, S.u, st.ap.find(o => o.id === x.ap)).c : pt(x.A);
     const d = p && C.sub(es(b), es(a)), qui = p && r4(p.v - oltre(a, b, d)), mio = p && Math.abs(Ponte.letta(p) - qui) < .005;
     return {par: p, a, b, ora: qui, v: mio ? Ponte.letta(p) : null, prop: mio ? null : qui, seg: hb.seg || [es(a), es(b)], testo: 'Distanza ' + (a.ap && b.ap ? 'tra ' + nomeAp(a.ap).toLowerCase() + ' e ' + nomeAp(b.ap).toLowerCase() : 'dallo spigolo a ' + nomeAp(a.ap || b.ap).toLowerCase()) + ' · ' + r.nome}; }
-  const info = hb => { const S = S_(), z = S && trova(S, hb); return z && {old: z.v === null || z.v === undefined ? '' : fN(z.v), ph: z.prop ? 'prop. ' + f2(z.prop) : z.o && z.o.lp ? 'prop. ' + f2(z.o.w) : 'm', sub: z.testo, seg: z.seg.map(p => Ponte.A(piano(), p))}; };
+  const info = hb => { const S = S_(), z = S && trova(S, hb); return z && {old: z.v === null || z.v === undefined ? '' : fN(z.v), acc: z.acc || '', ph: z.prop ? 'prop. ' + f2(z.prop) : z.acc ? 'prop. ' + f2(num(z.acc)) : 'm', sub: z.testo, seg: z.seg.map(p => Ponte.A(piano(), p))}; };
   // errore di battitura (virgola o cifra di troppo): domanda solo se la misura è oltre 5 volte il disegno, o sotto un quinto. Lo schizzo a mano può essere fuori scala: di meno darebbe fastidio. Le larghezze hanno già «non ci sta»
-  function dubbio(hb, t) { const S = S_(), z = !hb.ris && !'nw'.includes(hb.t) && !hb.nota && S && trova(S, hb), v = num(t); if (!z) return ''; const L = z.ora ?? C.dist(...z.seg);
+  function dubbio(hb, t) { const S = S_(), z = !hb.ris && !['n', 'w', 'h', 'dav'].includes(hb.t) && !hb.nota && S && trova(S, hb), v = num(t); if (!z) return ''; const L = z.ora ?? C.dist(...z.seg);
     return Math.abs(v - L) > 1 && (v > 5 * L || v < L / 5) ? `${f2(v)} m? Nel disegno è circa ${f2(L)}.` : ''; }
   function scrivi(hb, t) { const v = t ? num(t) : null, st = st_(); let S = C.calcola(st), z = trova(S, hb); if (!z) return draw();
     if (hb.t === 'q' && v === null) return draw();
-    const a = hb.t === 'w' && Ponte.diAp(hb.ap).a, larga = a && a.inc && v !== null && num(a.l2) <= v + .005;
+    const a = hb.t === 'w' && Ponte.diAp(hb.ap)?.a, larga = a && a.inc && v !== null && num(a.l2) <= v + .005;
     if (larga && !a.l2p) { toast(`La luce deve essere più stretta della parte larga (${f2(num(a.l2))}).`); return false; }
     if (hb.t === 'w' && v !== null) { const l = S.rooms.flatMap(giri).flatMap(g => g.lati.filter((l, i) => g.rm.sides[i].segs.includes(z.o.k)))[0]; if (l && l.det && v > C.dist(l.P, l.Q) + .01) { toast(`Il lato è lungo ${f2(C.dist(l.P, l.Q))}: non ci sta.`); return false; } }
     S = inizio(); z = trova(S, hb); tutto = visibile();
-    if (hb.t === 'w') { if (v === null) z.o.lp = 1; else { z.o.w = v; delete z.o.lp; if (larga) a.l2 = fN(v + .4); } return fine(); }
+    if (hb.t === 'h' || hb.t === 'dav') { if (v === null) z.a[PROV[hb.t]] = 1; else { z.a[hb.t] = t; ricorda(z.a, hb.t, t); } return fine(); }
+    if (hb.t === 'w') { if (v === null) z.o.lp = 1; else { z.o.w = v; delete z.o.lp; if (a) ricorda(a, 'w', t); if (larga) a.l2 = fN(v + .4); } return fine(); }
     if (hb.t === 'p') { if (z.par && v === null) { C.riporta(S, S.u); tieni(p => p !== z.par); } else if (v !== null) { const n = {a: z.a.ap ? z.a : {P: z.a.P}, b: z.b.ap ? z.b : {P: z.b.P}, v, m: v}; if (z.par) Object.assign(z.par, n); else st.par.push(n); } return fine(); }
     if (hb.t === 'n') { if (v === null) piano().dims = piano().dims.filter(d => d !== z.d); else z.d.v = fN(v); return fine(); }
     if (hb.nota) { const pl = piano(), e = x => { const p = Ponte.A(pl, x.P); return dimEndFor(pl, {x: p[0], y: p[1]}); }; (pl.dims = pl.dims || []).push({id: uid(), nota: 1, ...z.q, a: e(z.a), b: e(z.b), v: fN(v)}); return fine(); }
@@ -311,7 +316,9 @@ const Scrivi = (() => {
     const it = (r, seg, hb, ord) => { const m = Ponte.A(piano(), medio(...seg)); hb.kind = 'c'; hb.r = r.nome; out.push({o: true, H: true, face: m[1], a: m[0], b: m[0], sg: 1, comp: rec(r)._c, st: 'x', val: NaN, hb, ord}); };
     S.rooms.filter(vale).forEach(r => giri(r).forEach(g => { let m = 0; g.lati.forEach((l, i) => { if (!l.det && !l.mis || l.mis && l.mis.rim) { m++; it(r, [l.P, l.Q], {t: 'l', f: g.f, i}, 0); } });
       if (!m && !(g.f ? g.ok : r.ok) && r.torna && !inAttesa(r)) { const d = daFare(S, r, g); if (d) it(r, [g.P[d.a], g.P[d.b]], {t: 'g', a: {c: g.c0 + d.a}, b: {c: g.c0 + d.b}}, 1); } }));
-    catene(S).forEach(z => { if (vale(z.r) && !z.hb && (z.o ? z.o.lp : !z.par && !z.det)) it(z.r, [z.p, z.q], z.o ? {t: 'w', ap: z.o.id} : hbPezzo(z), 2); }); return out; }
+    // di un'apertura: larghezza, poi altezza e davanzale (solo quelle posate con questa versione portano il segno)
+    const chiesti = new Set(); catene(S).forEach(z => { if (!vale(z.r) || z.hb) return; if (!z.o) { if (!z.par && !z.det) it(z.r, [z.p, z.q], hbPezzo(z), 2); return; } const id = z.o.id, a = Ponte.diAp(id)?.a, va = t => it(z.r, [z.p, z.q], {t, ap: id}, 2);
+      if (z.o.lp) va('w'); if (!a || chiesti.has(id)) return; chiesti.add(id); if (a.hp && /finestra|uscita/.test(a.tipo)) va('h'); if (a.dvp && a.tipo === 'finestra') va('dav'); }); return out; }
   const hbPezzo = z => ({kind: 'c', t: 'p', r: z.r.nome, a: z.a.ap ? z.a : {c: z.a.c}, b: z.b.ap ? z.b : {c: z.b.c}, seg: [z.p, z.q]});
   const quanti = n => n === 1 ? 'manca 1 lato' : 'mancano ' + n + ' lati';
   const motivo = r => { const n = r.lati.filter(l => !l.det).length, B = r.buchi.filter(b => !b.ok), k = B.reduce((s, b) => s + b.lati.filter(l => !l.det).length, 0); return inAttesa(r) ? 'ha una misura in attesa' : !r.torna ? 'le sue misure non tornano tra loro' : n ? quanti(n) : B.length ? 'manca il contorno del vano in mezzo' + (k ? ' (' + quanti(k) + ')' : '') : voci().some(v => v.hb.r === r.nome && v.hb.t === 'g') ? 'manca una diagonale' : 'c’è una misura da rifare'; };
@@ -395,5 +402,5 @@ const Scrivi = (() => {
       if (x) { const r = S.M.R[x.r ?? x.tg.r], ss = x.sp ? r.segs : r.segs.slice(x.tg.i, x.tg.i + (x.tg.mid ? 1 : 2)); ss.forEach(k => { h += linea(S.muri[k].a, S.muri[k].b, '#ff3d8b', Math.max(9, S.muri[k].th * ui.view.s * .6), 'opacity=".75" class="prop"'); }); if (!x.sp) { const m = S.muri[ss[0]]; h += punto(x.tg.mid ? medio(m.a, m.b) : S.M.W[ss[0]].a === r.nodi[x.tg.i + 1] ? m.a : m.b, '#ff3d8b', 13); } } }
     if (dente && dente.frecce) { dente.frecce.forEach(f => { const p = scr(f.p); h += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="27" fill="#d81b60"/><g transform="translate(${n1(p[0])} ${n1(p[1])}) rotate(${f.g})"><path d="M-12 0H11M3 -8L12 0L3 8" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`; }); h += punto(dente.p, '#d81b60', 7); }
     return h; }
-  return {BLOCCHI, davanti, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, daMuri, copia, togliMuri, togliStanza, gira, intero: w => { const pl = piano(), {M} = C.calcola(gemello()); return interi(M, pl.walls.indexOf(w)).flatMap(r => M.R[r].segs.map(k => pl.walls[k].id)); }, capi, inclina, prove, posa, togliAp, chiave, info, dubbio, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, spiega, daControllare, get spiego() { return spiego; }, get q() { return q; }, get dente() { return dente; }};
+  return {BLOCCHI, davanti, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, daMuri, copia, togliMuri, togliStanza, gira, intero: w => { const pl = piano(), {M} = C.calcola(gemello()); return interi(M, pl.walls.indexOf(w)).flatMap(r => M.R[r].segs.map(k => pl.walls[k].id)); }, capi, inclina, prove, posa, togliAp, ricorda, chiave, info, dubbio, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, spiega, daControllare, get spiego() { return spiego; }, get q() { return q; }, get dente() { return dente; }};
 })();
