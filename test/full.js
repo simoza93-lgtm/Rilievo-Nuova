@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
   await p.screenshot({path:require('path').join(OUT, 'full2.png')});
   await p.click('#bCloseSide'); await p.waitForTimeout(100);
   const w2 = await p.evaluate(()=>getComputedStyle(document.querySelector('#sidecol')).display);
-  await p.click('#bFull'); await p.waitForTimeout(300);
+  await p.evaluate(() => setFull(false)); await p.waitForTimeout(300);   // «Esci» va alla pagina del rilievo: qui si guarda la vista piccola
   const w3 = await p.evaluate(()=>({side:getComputedStyle(document.querySelector('#sidecol')).display, msgs:getComputedStyle(document.querySelector('#msgs')).display}));
   console.log(JSON.stringify({w0, w1, w2, w3})); console.log('errors', errs); await b.close();
 })();

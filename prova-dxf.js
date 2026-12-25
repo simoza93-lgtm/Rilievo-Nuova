@@ -6,7 +6,7 @@ const pianta = () => ({nuovo: !!piano().cuore, muri: piano().walls.length, ap: P
 // gli stessi muri col calcolo di prima: è il metro per dire che nessuna stanza e nessuna apertura si è persa
 const diPrima = () => { const old = R, g = G, pl = JSON.parse(JSON.stringify(piano())); delete pl.cuore; pl.walls.forEach(w => { delete w.ca; delete w.cid; }); const n = Object.assign(blank(), {P: R.P, T: R.T, piani: [pl]}); R = n; try { recompute(); return G.comps.filter(c => c.room).map(c => +(c.area).toFixed(2)).sort((a, b) => a - b); } finally { R = old; recompute(); } };
 const nuovo = async x => { await x.nuovo('0,30', '0,10'); await x.ev(() => { setFull(false); vai('home'); }); await x.premi('#bNew'); };
-const dentro = async x => { await nuovo(x); await x.premi('#bDxf'); const att = await carica(x); await x.p.click('#dxCrea'); await x.pausa(400); await x.premi('#bFull'); await x.adatta(); return att; };
+const dentro = async x => { await nuovo(x); await x.premi('#bDxf'); const att = await carica(x); await x.p.click('#dxCrea'); await x.pausa(400); await x.pieno(); await x.adatta(); return att; };
 const giro = async (x, n) => { const f = () => x.ev(() => JSON.stringify([Ponte.S.rooms.map(r => [r.nome, r.area.toFixed(3)]), piano().walls.length, Ponte.veri(piano().cuore).length])), a = await f(); for (let i = 0; i < n; i++) await x.premi('#bUndo'); const m = await f(); for (let i = 0; i < n; i++) await x.ev(() => redo()); x.esito(await f() === a && m !== a, n + ' annulla e ' + n + ' ripeti riportano allo stesso punto'); };
 
 prove.importa = async x => { const att = await dentro(x); await x.foto('dxf-1'); const s = await x.ev(pianta), v = await x.ev(diPrima);

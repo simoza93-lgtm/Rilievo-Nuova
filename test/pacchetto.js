@@ -15,11 +15,11 @@ function rizippa(V) { const T = []; for (let n = 0; n < 256; n++) { let c = n; f
     parti.push(h, nome, z); cen.push(c, nome); off += 30 + nome.length + z.length; }
   const cs = cen.reduce((t, x) => t + x.length, 0), f = Buffer.alloc(22); f.writeUInt32LE(0x06054b50, 0); f.writeUInt16LE(Object.keys(V).length, 8); f.writeUInt16LE(Object.keys(V).length, 10); f.writeUInt32LE(cs, 12); f.writeUInt32LE(off, 16);
   return Buffer.concat([...parti, ...cen, f]); }
-const pulisci = n => n.replace(/\d{4}-\d\d-\d\d/, 'DATA').replace(/_[a-z0-9]{5,7}\.jpg$/, '_CODICE.jpg');
+const pulisci = n => n.replace(/\d{4}-\d\d-\d\d(_\d\d-\d\d)?/, 'DATA').replace(/_[a-z0-9]{5,7}\.jpg$/, '_CODICE.jpg');
 (async () => {
   const b = await chromium.launch(), errs = [];
   const apri = async () => { const ctx = await b.newContext({viewport:{width:1280, height:854}, acceptDownloads:true}), p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
-    p.on('dialog', d => { if (d.type() !== 'beforeunload') console.log('  finestrella:', d.message().replace(/\n+/g, ' | ').slice(0, 170)); d.accept(); });
+    p.on('dialog', d => { if (d.type() !== 'beforeunload') console.log('  finestrella:', pulisci(d.message()).replace(/\n+/g, ' | ').slice(0, 170)); d.accept(); });
     await p.goto(process.argv[2] || APP); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(300); return {ctx, p}; };
   const {ctx, p} = await apri();
   await p.evaluate(async () => {
