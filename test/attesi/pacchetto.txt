@@ -1,7 +1,8 @@
-righe della scheda: {"righe":101,"dopo":101,"pagineInPiu":true,"tutteNelFoglio":true}
+righe della scheda: {"righe":94,"dopo":94,"pagineInPiu":true,"tutteNelFoglio":true}
 file: Casa_di_prova_DATA.zip | Xti: 1
 dentro: scheda.pdf ; script-X/Casa_di_prova_Piano_terra_v1.scr ; script-X/Casa_di_prova_Piano_primo_v1.scr ; foto/piano-terra_senza-Xe_01.jpg ; foto/piano-terra_senza-Xe_02.jpg ; foto/piano-primo_senza-Xe_01.jpg ; foto/Xlie.csv ; sfondi/Piano_terra_CODICE.jpg ; dati/X.json ; dati/foto.json ; dati/sfondi.json
 pdf: %PDF-1.4 pagine >= 6: true
+foto nel pdf: 4
 script con muri: true
 csv: 3 foto
 dopo X: X 1 | da Xre false | foto Xli 3 | sfondo Xle true | resto sulla pagina: prj false
