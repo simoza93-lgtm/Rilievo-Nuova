@@ -723,6 +723,7 @@ function tiltWall(pl, wid, eid, did) { const w = pl.walls.find(x => x.id === wid
   return {lost, dup, lostP:makeObl.lost || 0}; }
 // prova le due scelte senza toccare il rilievo: per ciascuna dice se la diagonale torna, cosa cambia e di quanto si sposta lo spigolo
 function inclOpts(wid, did) { const pl0 = piano(), w = pl0.walls.find(x => x.id === wid); if (!w) return [];
+  if (pl0.cuore) return Scrivi.prove(w, did);
   const warn0 = new Set((G.warns || []).map(x => x.t)), dkey = 'q:' + did;
   return inclEnds(pl0, w).map(o => { if (o.why) return o;
     const snap = JSON.stringify(piano()), v0 = Object.assign({}, ui.view), G0 = G, rej0 = REJ, pl = piano(), E0 = nd(pl, o.eid), P0 = nd(pl, o.pid), d0 = [E0.x - P0.x, E0.y - P0.y];
@@ -4483,7 +4484,7 @@ function scrDir(dx, dy) { let v = [dx, -dy]; for (let k = 0; k < ((R && R.vrot) 
 const inclCm = v => v < 0.005 ? 'meno di 1 cm' : Math.round(v * 100) + ' cm';
 function inclEndName(o) { const pl = piano(), E = nd(pl, o.eid), P = nd(pl, o.pid); return E && P ? scrDir(E.x - P.x, E.y - P.y) : ''; }
 function inclChanges(o) { const L = [];
-  (o.ch || []).forEach(x => L.push(x.k === 'r' ? `${esc(x.nm)}: lato da ${esc(x.v)} a ${x.nv != null ? f2(x.nv) : '?'} m (diventa ricavato)` : x.k === 'l' ? `${esc(x.nm)}: ultima parziale ${esc(x.v)} m (diventa ricavata)` : `${esc(x.nm)}: ${esc(x.v)} m (diventa ricavato)`));
+  (o.ch || []).forEach(x => L.push(x.k === 'r' ? `${esc(x.nm)}: ${x.nv != null ? `lato da ${esc(x.v)} a ${f2(x.nv)} m (diventa ricavato)` : `lato ${esc(x.v)} m da rimisurare`}` : x.k === 'l' ? `${esc(x.nm)}: ultima parziale ${esc(x.v)} m (diventa ricavata)` : `${esc(x.nm)}: ${esc(x.v)} m (diventa ricavato)`));
   (o.dup || []).forEach(x => L.push(`${esc(x.nm)}: la misura del muro ${esc(x.v)} m si toglie (il muro obliquo ha una sola lunghezza)`));
   if (o.lostP) L.push(o.lostP === 1 ? 'una parziale dei vani su questo muro va riscritta' : o.lostP + ' parziali dei vani su questo muro vanno riscritte');
   if (!L.length) L.push('nessuna misura presa cambia');
@@ -4501,8 +4502,8 @@ function inclHtml() { const I = ui.incl, pl = piano();
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="sm" id="bInclW">Scegli un altro muro</button><button class="sm" id="bInclX">Lascia stare</button></div></div>`; }
 function inclDraw(X, Y) { const I = ui.incl, pl = piano(); let s = '';
   const seg = (w, op, sw) => { const a = nd(pl, w.a), b = nd(pl, w.b); return a && b ? `<line x1="${X(a.x)}" y1="${Y(a.y)}" x2="${X(b.x)}" y2="${Y(b.y)}" stroke="var(--acc)" stroke-width="${sw}" stroke-opacity="${op}" stroke-linecap="round" pointer-events="none"/>` : ''; };
-  inclRoomWalls(I.did).forEach(id => { const w = pl.walls.find(x => x.id === id); if (w && id !== I.wid) s += seg(w, I.wid ? .15 : .35, 10); });
-  const w = I.wid && pl.walls.find(x => x.id === I.wid); if (!w) return s; s += seg(w, .55, 10);
+  inclRoomWalls(I.did).forEach(id => { const w = pl.walls.find(x => x.id === id); if (w && !(I.wids || []).includes(id)) s += seg(w, I.wid ? .15 : .35, 10); });
+  const w = I.wid && pl.walls.find(x => x.id === I.wid); if (!w) return s; pl.walls.forEach(x => { if ((I.wids || [I.wid]).includes(x.id)) s += seg(x, .55, 10); });
   (I.opts || []).forEach(o => { const E = nd(pl, o.eid); if (!E) return; const c = [X(E.x), Y(E.y)];
     if (o.why || !o.ok) { s += `<circle cx="${c[0]}" cy="${c[1]}" r="9" fill="var(--cv)" stroke="var(--mut)" stroke-width="2" pointer-events="none"/><path d="M${c[0] - 4} ${c[1] - 4}L${c[0] + 4} ${c[1] + 4}M${c[0] + 4} ${c[1] - 4}L${c[0] - 4} ${c[1] + 4}" stroke="var(--mut)" stroke-width="2" pointer-events="none"/>`; return; }
     const d = o.sH ? [1, 0] : [0, -1], L = 26, h = 7, A = [c[0] - d[0] * L, c[1] - d[1] * L], B = [c[0] + d[0] * L, c[1] + d[1] * L], n = [-d[1], d[0]];
@@ -4514,11 +4515,11 @@ function inclPick(p) { const I = ui.incl, pl = piano(); if (!I || I.done) return
   const u = wallUnder(WX(p[0]), WY(p[1])); if (!u) { toast('Tocca un muro della stanza.'); return; }
   if (isObl(u.w)) { toast('Questo muro è già obliquo: la diagonale lo mette già al suo posto se le misure lo permettono.'); return; }
   if (!inclRoomWalls(I.did).has(u.w.id)) { toast('Tocca un muro della stanza della diagonale (quelli evidenziati).'); return; }
-  I.wid = u.w.id; I.opts = inclOpts(I.wid, I.did); draw(); renderSide();
+  I.wid = u.w.id; I.wids = pl.cuore ? Scrivi.intero(u.w) : [I.wid]; I.opts = inclOpts(I.wid, I.did); draw(); renderSide();
   if (!I.opts.some(o => o.ok && !o.why)) toast('Con questo muro la diagonale non si sistema: prova un altro muro.'); }
 function inclApply(eid) { const I = ui.incl; if (!I || !I.opts) return; const o = I.opts.find(x => x.eid === eid); if (!o || !o.ok) return;
-  pushUndo(); undemo(); const r = tiltWall(piano(), I.wid, eid, I.did); if (!r) { toast('Non riesco a inclinare questo muro.'); return; }
-  ui.incl = {did:I.did, wid:I.wid, eid, done:true, o, back:I.opts}; ui.sel = {k:'q', id:I.did}; update(true); }
+  pushUndo(); undemo(); const pl = piano(), w = pl.walls.find(x => x.id === I.wid), r = pl.cuore ? Scrivi.inclina(pl.cuore, w, Scrivi.capi(w).find(x => x.eid === eid), +I.did.slice(2)) : tiltWall(pl, I.wid, eid, I.did); if (!r) { toast('Non riesco a inclinare questo muro.'); return; }
+  const did = r.did || I.did; ui.incl = {did, da:I.did, wid:I.wid, wids:I.wids, eid, done:true, o, back:I.opts}; ui.sel = {k:'q', id:did}; update(true); }
 // selezioni un ambiente (strumento Seleziona): la vista lo inquadra nello spazio lasciato libero dal pannello; lo deselezioni: torna tutta la pianta
 function zoomAmbiente() { const sel = ui.sel, rid = sel && sel.k === 'r' && ui.mode === 'select' && !ui.apCat ? sel.id : null;
   if (rid === (ui.zAmb || null)) return; const era = ui.zAmb; ui.zAmb = rid;
@@ -4597,6 +4598,7 @@ function renderSide() {
     renderMsgs(); return; }
   const qd = ui.sel && ui.sel.k === 'q' && (pl.dims || []).find(x => x.id === ui.sel.id);
   if (qd && qd.dg) { const g = (G.dims || []).find(x => x.d === qd), bad = g && g.meas > 0 && Math.abs(g.diff || 0) > TOL;
+    if (pl.cuore) { el.innerHTML = `<div class="cardh">Diagonale ${esc(qd.v)}</div>${ui.incl ? inclHtml() : ''}`; renderMsgs(); return; }
     el.innerHTML = `<div class="cardh">Diagonale <span class="sp"></span><button class="sm bad" id="bDelQ">Elimina</button></div>
       <div class="grid"><div><label class="l">Misura presa (m)</label><input data-q="v" value="${esc(qd.v || '')}" inputmode="decimal" placeholder="${g && g.known ? f2(g.len) : 'm'}"></div>
       <div class="mut" id="qInfo" style="align-self:end;font-size:13px">${qInfo(g)}</div></div>
@@ -5125,10 +5127,10 @@ document.addEventListener('click', e => {
   const mt = e.target.closest('[data-mtipo]'); if (mt && ui.sel && ui.sel.k === 'm') { pushUndo(); undemo(); if (pl.cuore) Scrivi.muro(pl.walls.filter(w => ui.sel.w.includes(w.id)), mt.dataset.mtipo, mt.dataset.mtipo === 'X' ? R.P : ''); else ui.sel.w.forEach(wid => { const w = pl.walls.find(x => x.id === wid); if (w) { w.tipo = mt.dataset.mtipo; if (w.tipo !== 'X' && w.tipo !== 'W') w.sp = ''; } }); update(true); toast('Tipo cambiato.'); return; }
   if (id === 'bIncl') { const qd = ui.sel && ui.sel.k === 'q' && (pl.dims || []).find(x => x.id === ui.sel.id); if (!qd) return; if (inclRoom(qd.id) < 0) return toast('Non trovo la stanza della diagonale.');
     closeInline(true); if (ui.mode !== 'select' && ui.mode !== 'pan') ui.mode = 'select'; ui.incl = {did:qd.id}; updTools(); draw(); renderSide(); toast('Tocca in pianta il muro da inclinare.'); return; }
-  if (id === 'bInclX') { ui.incl = null; draw(); renderSide(); return; }
-  if (id === 'bInclW') { if (ui.incl) { delete ui.incl.wid; delete ui.incl.opts; } draw(); renderSide(); return; }
-  if (id === 'bInclOk') { ui.incl = null; draw(); renderSide(); toast('Fatto: il muro resta inclinato.'); return; }
-  if (id === 'bInclNo') { const I = ui.incl; if (!I) return; undo(); ui.sel = {k:'q', id:I.did}; ui.incl = {did:I.did, wid:I.wid, opts:I.back}; draw(); renderSide(); toast('Annullato: il muro è tornato dritto e le misure come prima.'); return; }
+  if (id === 'bInclX') { ui.incl = null; if (pl.cuore) ui.sel = null; draw(); renderSide(); return; }
+  if (id === 'bInclW') { if (ui.incl) { delete ui.incl.wid; delete ui.incl.wids; delete ui.incl.opts; } draw(); renderSide(); return; }
+  if (id === 'bInclOk') { ui.incl = null; if (pl.cuore) ui.sel = null; draw(); renderSide(); toast('Fatto: il muro resta inclinato.'); return; }
+  if (id === 'bInclNo') { const I = ui.incl; if (!I) return; undo(); ui.sel = {k:'q', id:I.da}; ui.incl = {did:I.da, wid:I.wid, wids:I.wids, opts:I.back}; draw(); renderSide(); toast('Annullato: il muro è tornato dritto e le misure come prima.'); return; }
   { const ie = e.target.closest('[data-incl-e]'); if (ie) return inclApply(ie.dataset.inclE); }
   if (id === 'bFuoriSq') { const qd = ui.sel && ui.sel.k === 'q' && (pl.dims || []).find(x => x.id === ui.sel.id), g = qd && (G.dims || []).find(x => x.d === qd); if (!g) return;
     let cid = G.compAt((g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2); if (cid < 0) return toast('Non trovo la stanza della diagonale.');
@@ -5179,6 +5181,7 @@ document.addEventListener('click', e => {
   if (!w) return;
   if (id === 'bClrMis') { pushUndo(); w.mis = ''; update(true); return; }
   if (id === 'bDelW') { pushUndo(); if (pl.cuore) { const n = Scrivi.togliMuri([w]); ui.sel = null; update(true); toast('Muro eliminato' + (n ? n === 1 ? ' con la sua apertura' : ' con le sue ' + n + ' aperture' : '') + '. «Annulla» lo riporta.'); return; } deleteWall(pl, w); ui.sel = null; update(true); return; }
+  if (pl.cuore && (id === 'bMkObl' || id === 'bMkStr')) return Scrivi.gira(w);
   if (id === 'bMkObl') { pushUndo(); makeObl(pl, w); const lo = makeObl.lost || 0; update(true); renderSide(); toast('Ora il muro è obliquo: diagonali e lunghezze ne decidono l\'inclinazione.' + (lo ? ` ${lo === 1 ? 'Una parziale dei vani va riscritta' : lo + ' parziali dei vani vanno riscritte'} sul muro obliquo (il lato passava su più muri).` : '')); return; }
   if (id === 'bMkStr') { pushUndo(); const lo = makeStraight(pl, w) || 0; update(true); renderSide(); toast('Il muro è tornato dritto.' + (lo ? ' Le parziali dei suoi vani vanno riscritte sul lato dritto.' : '')); return; }
   if (id === 'bAddAp') { pushUndo(); w.ap.push({id:uid(), tipo:'finestra', d:'', l:'', h:'', dav:'', inv:false}); update(true); return; }

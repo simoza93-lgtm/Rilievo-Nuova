@@ -16,7 +16,7 @@ const Scrivi = (() => {
   const verso = (g, l) => { const e = C.norm(l.P, l.Q), n = [-e[1], e[0]]; return C.dentro(piu(medio(l.P, l.Q), n, .04), g.P) === !g.f ? n : [-n[0], -n[1]]; };   // dal lato verso la stanza
 
   /* ---- comandi non ancora collegati (elenco spiegato in DA COLLEGARE.md) ---- */
-  const BLOCCHI = {'#bIncl': 'Sistema inclinando un muro', '#bFuoriSq': 'Rendi la stanza fuori squadra', '#bMkObl,#bMkStr': 'Rendi obliquo o dritto', '#bLinkS,#bLinkAll': 'Riporta la scala sugli altri piani',
+  const BLOCCHI = {'#bLinkS,#bLinkAll': 'Riporta la scala sugli altri piani',
     '#bDxf,[data-pdxf]': 'Importa DXF', '[data-st="varco"],[data-varco]': 'Varco della scala', '#bAddAp,#bClrMis,[data-run],[data-faci],[data-fac],[data-q],[data-w="filo"],[data-w="dm"],[data-w="rient"],[data-w="rif"],[data-w="mis"]': 'Campi del vecchio pannello del muro'};
   const chiuso = Object.keys(BLOCCHI).join(','), libero = '#qpan,#bUndo,#bFit,#bZoom,#zpan,#bGrafica,#bRotL,#bRotR,#bRot0,#bFull,#bBack,.mpop,dialog';
   const ferma = e => { e.preventDefault(); e.stopImmediatePropagation(); };
@@ -70,6 +70,42 @@ const Scrivi = (() => {
   function togliStanza(rec) { const pl = piano(), st = pl.cuore, L = muriSoli(pl, rec._c), F = L.filter(w => L.fuori.has(w.id)); if (!L.length) return;
     if (F.length) { const cu = F.flatMap(w => (w.ap || []).map(a => a.cu)), S = C.calcola(st); C.riporta(S, S.u); st.ap = st.ap.filter(o => !cu.includes(o.id)); tieni(p => !cu.includes(p.a.ap) && !cu.includes(p.b.ap)); muro(F, 'S'); Object.assign(rec, {vuoto: true, nome: 'Vuoto', dest: 'Altro'}); }
     else pl.rooms = pl.rooms.filter(r => r !== rec); togliMuri(L.filter(w => !L.fuori.has(w.id)), F.length ? null : rec); }
+
+  /* ---- muri obliqui: si cambia la linea già calcolata, poi «riporta» sposta spigoli, misure e aperture ---- */
+  // muro intero (tutti i pezzi in linea, con l'altra metà se c'è un dente): un pezzo solo farebbe due linee quasi parallele, che si incontrano lontanissimo
+  const muretto = (M, r) => M.R[r].segs.every(k => M.W[k].j);
+  const interi = (M, k0) => { const L = new Set([M.run[k0]]), pa = r => M.R[r].segs.map(k => M.W[k].pa); L.forEach(r => M.R.forEach((q, i) => { if (!muretto(M, i) && q.o === M.R[r].o && pa(i).some(p => pa(r).includes(p))) L.add(i); })); return [...L]; };
+  function obliqui(S, rs) { const {M} = S; let id = Math.max(...M.W.map(w => w.id || 0)); rs.forEach(r => { id++; M.R[r].segs.forEach(k => { M.W[k].o = true; M.W[k].id = id; }); }); C.riporta(S, S.u); delete S.st.fatte; }   // id nuovo e uguale: i pezzi restano una linea sola
+  function dritto(st, k0) { const S = C.calcola(st), {M} = S, u = S.u.map(l => ({...l})), rs = interi(M, k0), nodi = new Set(rs.flatMap(r => M.R[r].nodi)), p = n => { const k = M.N[n].w.find(k => rs.includes(M.run[k])); const q = S.muri[k][M.W[k].a === n ? 'a' : 'b'], l = S.u[M.run[k]], N = [Math.cos(l.g), Math.sin(l.g)]; return piu(q, N, l.d - C.dot(q, N)); };   // sulla linea, senza lo scarto dei muri a filo
+    const L = M.R[M.run[k0]].nodi, e = C.norm(p(L[0]), p(L[L.length - 1])), ai = [L[0], L[L.length - 1]].flatMap(n => M.N[n].w).filter(k => !M.W[k].o).map(k => M.W[k].H), H = new Set(ai).size === 1 ? !ai[0] : Math.abs(e[0]) >= Math.abs(e[1]);   // tra due muri paralleli può stare solo di traverso
+    const metti = (r, H) => { const R = M.R[r], g = H ? Math.PI / 2 : 0, n = [Math.cos(g), Math.sin(g)], c = R.nodi.flatMap(n => M.N[n].w).find(k => M.run[k] !== r && !M.W[k].o && M.W[k].H === H && !M.W[k].j), a = p(R.nodi[0]), b = p(R.nodi[R.nodi.length - 1]);
+      // oltre i 45° la perpendicolare cambia verso: si scambiano anche le due facce
+      if (C.dot(n, [Math.cos(u[r].g), Math.sin(u[r].g)]) < 0) { M.rooms.flatMap(x => [x, ...x.buchi]).forEach(x => { x.sides.forEach(s => { if (s.r === r) s.s *= -1; }); x.cor.forEach(c => { if (M.run[c.a] === r) c.sa *= -1; if (M.run[c.b] === r) c.sb *= -1; }); }); R.segs.forEach(k => { if (M.W[k].f !== undefined) M.W[k].f *= -1; }); }
+      R.g = g; R.n = n; R.o = false; u[r] = {g, o: false, d: c !== undefined ? u[M.run[c]].d : C.dot([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n)}; R.segs.forEach(k => { M.W[k].o = false; M.W[k].H = H; }); };
+    M.W.forEach((w, k) => { if (w.o && !rs.includes(M.run[k]) && muretto(M, M.run[k]) && nodi.has(w.a) && nodi.has(w.b)) metti(M.run[k], !H); }); rs.forEach(r => metti(r, H)); C.riporta(S, u);
+    // le misure che con il muro dritto non tornano aspettano una decisione: prima le diagonali, poi le più recenti
+    for (;;) { const Z = C.calcola(st), no = Z.buone.filter(m => Math.abs(m.res) > C.TOL); if (!no.length) return Z; (no.filter(m => m.diag).pop() || no.pop()).att = true; } }
+  const dritti = (M, r) => [...new Set(r.rm.sides.map(s => M.run[s.segs[0]]))].filter(q => !M.W[M.R[q].segs[0]].o && !muretto(M, q));
+  // tutti obliqui tranne il più lungo; a nessuna stanza vicina si toglie l'ultimo muro dritto, che è il suo riferimento
+  function fuoriSquadra(S, r) { const {M} = S, L = dritti(M, r).map(q => ({q, l: Math.max(...r.lati.filter((l, i) => r.rm.sides[i].r === q).map(l => l.L))})).sort((a, b) => a.l - b.l), via = new Set();
+    L.forEach(({q}) => { const g = interi(M, M.R[q].segs[0]), t = new Set([...via, ...g]); if (S.rooms.every(x => { const d = dritti(M, x); return !d.some(q => g.includes(q)) || d.some(q => !t.has(q)); })) g.forEach(q => via.add(q)); }); obliqui(S, [...via]); return via.size; }
+  function gira(w) { const st = st_(), k = piano().walls.indexOf(w), S = inizio(), prima = attese().length;
+    if (isObl(w)) { dritto(st, k); riprova(st); update(true); const n = attese().length - prima; return toast('Il muro è tornato dritto.' + (n > 0 ? ` ${n === 1 ? 'Una misura non torna più: la trovi' : n + ' misure non tornano più: le trovi'} nei Controlli.` : '')); }
+    obliqui(S, interi(S.M, k)); riprova(st); update(true); toast('Ora il muro è obliquo: diagonali e lunghezze ne decidono l\'inclinazione.'); }
+  function storta(m) { const S = inizio(), r = S.rooms.find(r => r.nome === m.st), n = r ? fuoriSquadra(S, r) : 0; if (!n) { ui.undo.pop(); return toast('Nessun muro da rendere obliquo in questa stanza.'); }
+    riprova(S.st); update(true); toast(`Stanza fuori squadra: ${n === 1 ? '1 muro ora è obliquo' : n + ' muri ora sono obliqui'}, ${dritti(S.M, r).length > 1 ? 'gli altri restano dritti' : 'il più lungo resta dritto'} come riferimento.` + (m.att ? ` La diagonale ${f2(m.v)} non torna ancora con le altre misure: guarda i Controlli.` : '')); }
+  // «Sistema inclinando un muro»: i due capi del muro intero
+  function capi(w) { const pl = piano(), {M} = C.calcola(copia()), k0 = pl.walls.indexOf(w), rs = interi(M, k0), altri = n => M.N[n].w.filter(k => !rs.includes(M.run[k])), L = [...new Set(rs.flatMap(r => [M.R[r].nodi[0], M.R[r].nodi[M.R[r].nodi.length - 1]]))].filter(n => !altri(n).some(k => muretto(M, M.run[k])));
+    return L.slice(0, 2).map((n, i) => { const p = L[1 - i], at = altri(n); return {n, p, eid: pl.nodes[n].id, pid: pl.nodes[p].id, sH: !M.W[k0].H, why: !at.length ? 'l\'estremo è libero, non incontra un muro su cui scorrere' : at.some(k => M.W[k].o) ? 'in quello spigolo arriva un muro obliquo' : ''}; }); }
+  const copia = () => JSON.parse(JSON.stringify(st_()));
+  // il capo e scorre lungo il muro che incontra: le misure che arrivano al muro inclinato, tranne quelle al capo fermo, se ne vanno: decide la diagonale (st.mis[i]). La lunghezza del muro inclinato rientra dopo, se torna
+  function inclina(st, w, e, i) { const S = C.calcola(st), {M} = S, dg = st.mis[i], rs = interi(M, piano().walls.indexOf(w)), mio = c => c.n !== e.p && [c.a, c.b].some(k => rs.includes(M.run[k])), vive = st.mis.filter(m => !m.persa && !m.diag), sua = m => rs.includes(M.run[m.k]);
+    const via = vive.filter(m => !sua(m) && (mio(m.A) || mio(m.B))), sue = vive.filter(m => !m.att && sua(m)), ok = S.rooms.map(r => r.ok), persa = st.mis.filter(m => m.persa).length;
+    const capo = (X, n) => { const k = M.N[n].w.find(k => rs.includes(M.run[k])); return X.muri[k][M.W[k].a === n ? 'a' : 'b']; }, lungo = X => C.sub(capo(X, e.n), capo(X, e.p)), d0 = lungo(S);
+    obliqui(S, rs); st.mis = st.mis.filter(m => !via.includes(m)); sue.forEach(m => { m.att = true; }); dg.att = true; if (C.valuta(C.calcola(st), dg).ok) delete dg.att; const Z = riprova(st), lato = m => { const n = [m.A, m.B].map(c => C.nome(Z.M, c)); return Z.rooms.flatMap(giri).flatMap(g => g.lati).find(l => [l.m.A, l.m.B].every(c => n.includes(C.nome(Z.M, c)))); };
+    return {did: 'cd' + st.mis.indexOf(dg), mv: C.dist(lungo(Z), d0), ok: !dg.att && Z.buone.every(m => Math.abs(m.res) <= C.TOL) && Z.rooms.length === ok.length && st.mis.filter(m => m.persa).length === persa, dup: [],
+      ch: via.map(m => { const l = lato(m); return {k: 'r', nm: m.st || 'Quota', v: f2(m.v), nv: l && l.det ? C.val(Z.M, Z.u, l.m) : null}; }), nw: [...sue.filter(m => m.att).map(m => `la lunghezza ${f2(m.v)} del muro non torna più: resta da decidere`), ...Z.rooms.filter((r, j) => ok[j] && !r.ok).map(r => `${r.nome}: ${(n => n ? quanti(n) : 'manca una diagonale')(r.lati.filter(l => !l.det).length)}`)]}; }
+  const prove = (w, did) => capi(w).map(e => e.why ? e : Object.assign(e, inclina(copia(), w, e, +did.slice(2))));
 
   /* ---- porte e finestre ---- */
   const nomeAp = id => { const a = piano().walls.flatMap(w => w.ap || []).find(a => a.cu === id); return a ? apLab(a.tipo, a) : 'Apertura'; };
@@ -145,13 +181,15 @@ const Scrivi = (() => {
   const muretti = () => C.calcola(st_()).M.W.filter(w => w.j).map(w => w.id);
   function dopoDente(prima) { risega = new Set([...(risega || []), ...muretti().filter(id => !prima.includes(id))]); riprova(st_()); q = {coda: attese(), cambiato: true}; dente = null; ui.dente = false; avanti(); }
   // la parte che interessa non deve finire sotto il pannello
-  function inVista(P) { const cv = $('#cv'), d = $('#qpan'); if (!cv || !d) return; const a = cv.getBoundingClientRect(), b = d.getBoundingClientRect(), giro = (R.vrot || 0), sopra = b.top > a.top + 200 || giro ? 0 : Math.max(0, a.right - b.left + 10); if (P.map(scr).every(p => sullo(p) && p[0] < ui.W - sopra)) return; fit(sopra); draw(); }
+  function inVista(P, sotto = '#qpan') { const cv = $('#cv'), d = $(sotto); if (!cv || !d) return; const a = cv.getBoundingClientRect(), b = d.getBoundingClientRect(), giro = (R.vrot || 0), sopra = b.top > a.top + 200 || giro ? 0 : Math.max(0, a.right - b.left + 10); if (P.map(scr).every(p => sullo(p) && p[0] < ui.W - sopra)) return; fit(sopra); draw(); }
   function rispondi(k) { const st = st_(), m = q && q.m;
     if (k === 'torna') { dente = null; if (!q) { ui.dente = false; updTools(); } pannello(); return draw(); } if (!q) return;
     if (k === 'si') { const S = C.calcola(st), e = C.valuta(S, m), c = e.cand && e.cand[q.i], prima = S.M.W.filter(w => w.j).map(w => w.id); if (!c) return; C.applica(S, c); delete m.att; return dopoDente(prima); }
     if (k === 'giusta') { delete m.att; q.cambiato = true; return avanti(); }
     if (k === 'altrove') { dente = {}; q.i = null; pannello(); return draw(); }
     if (k === 'rifai') { if (q.cambiato) { st.mis = st.mis.filter(x => x !== m); return avanti(); } const s = ui.undo.pop(); q = null; if (s) R.piani[R.cur] = JSON.parse(s); if (ui.guide) ui.guide.skip.add(ui.guide.cur); return fine(); }
+    if (k === 'storta') { via(); return storta(m); }   // la diagonale resta in attesa: Annulla torna qui
+    if (k === 'incl') { const did = 'cd' + st.mis.indexOf(m); via(); stopGuide(); ui.mode = 'select'; ui.sel = {k: 'q', id: did}; ui.incl = {did}; updTools(); draw(); renderSide(); const r = Ponte.S.rooms.find(r => r.nome === m.st); if (r) inVista(r.P, '#side'); return toast('Tocca in pianta il muro da inclinare.'); }
     if (k === 'dopo') { q.cambiato = true; if (ui.guide) ui.guide.skip.add(ui.guide.cur); return avanti(); }
     q.i = +k; pannello(); draw(); inVista([q.e.cand[q.i].p]); }
   function pannello() { let d = $('#qpan'); const su = q || dente || ui.dente; if (!su) { if (d) d.remove(); return; } if (!d) { d = document.createElement('div'); d.id = 'qpan'; document.body.appendChild(d); }
@@ -162,7 +200,7 @@ const Scrivi = (() => {
       d.innerHTML = `<h2>${esc(m.st || (m.q ? 'Quota' : 'Misura'))}: hai scritto ${f2(m.v)}</h2><p>${perche}</p>${e.tipo === 'dubbio' ? b('giusta', 'È giusta, il disegno era impreciso', 'pri') : ''}
       ${e.cand.length ? '<p><b>C’è un dente o un muro diverso?</b> Tocca una voce per vederla sulla pianta.</p>' : '<p>Non trovo un muro che spieghi la differenza.</p>'}
       ${e.cand.map((c, i) => b(i, (c.sp ? '' : 'Dente di ' + f2(c.d) + ' – ') + esc(c.testo), 'voce' + (c === x ? ' su' : '')) + (c === x ? b('si', 'Sì, è questo', 'pri') : '')).join('')}
-      ${b('altrove', 'Il dente è altrove: tocco il muro')}${b('rifai', 'Misura da ricontrollare: non metterla')}${b('dopo', 'Decido dopo')}`; } }
+      ${m.diag ? '<p><b>Oppure la stanza è fuori squadra?</b></p>' + b('incl', 'Sistema inclinando un muro') + b('storta', 'Rendi la stanza fuori squadra') : ''}${b('altrove', 'Il dente è altrove: tocco il muro')}${b('rifai', 'Misura da ricontrollare: non metterla')}${b('dopo', 'Decido dopo')}`; } }
 
   /* ---- dente a mano: primo tocco = dove comincia, poi una delle quattro frecce ---- */
   const occupato = () => !!q, presa = () => !!(q || ui.dente);
@@ -263,7 +301,7 @@ const Scrivi = (() => {
       const L = [[A[0], 'spigolo ' + nomi[v ? 0 : 1]], ...sulLato(S, x.g, x.i).filter(y => y.o !== o).map(y => [{ap: y.o.id}, nomeAp(y.o.id).toLowerCase() + ' ' + f2(y.o.w)]), [A[1], 'spigolo ' + nomi[v ? 1 : 0]]];
       h += '<span class="mut">Distanza da:</span>' + L.map(([k, t]) => { const p = parziale(S, k, {ap: o.id}); return tasto({t: 'p', r: x.r.nome, a: k.ap ? {ap: k.ap} : {c: k.c}, b: {ap: o.id}}, `${esc(t)}${p ? ` <b>${f2(p.v)}</b>` : ''}`); }).join(''); }
     return h + '</div>'; }
-  function pannelloMuro(w) { const t = w.tipo; return `<div class="cardh">Muro${isObl(w) ? ' obliquo' : ''} <span class="sp"></span><button class="sm bad" id="bDelW">Elimina muro</button></div>
+  function pannelloMuro(w) { const t = w.tipo; return `<div class="cardh">Muro${isObl(w) ? ' obliquo' : ''} <span class="sp"></span>${isObl(w) ? '<button class="sm" id="bMkStr">Rendi dritto</button>' : '<button class="sm" id="bMkObl">Rendi obliquo</button>'} <button class="sm bad" id="bDelW">Elimina muro</button></div>
     <div class="grid"><div><label class="l">Tipo</label><select data-w="tipo" data-re>${opt({P: `Perimetrale ${f2(P_())}`, T: `Tramezzo ${f2(T_())}`, X: 'Altro spessore', W: 'Ringhiera', S: 'Superficie esterna'}, t)}</select></div>${t === 'X' ? inp('sp', w.sp, 'Spessore (m)') : t === 'W' ? inp('sp', w.sp || '0,05', 'Spessore ringhiera (m)') + inp('h', w.h || '1,00', 'Altezza ringhiera (m)') : '<div></div>'}</div>
     <p class="hint">Le misure si scrivono toccando i numeri in pianta. Se il muro ha una sporgenza usa «Dente».</p>${(w.ap || []).filter(a => a.cu).map(x => `<div class="ap" data-aprow="${x.id}">${apFields(x)}<button class="sm rm" data-rmap="${x.id}" title="Rimuovi">✕</button></div>`).join('')}`; }
 
@@ -301,5 +339,5 @@ const Scrivi = (() => {
       if (x) { const r = S.M.R[x.r ?? x.tg.r], ss = x.sp ? r.segs : r.segs.slice(x.tg.i, x.tg.i + (x.tg.mid ? 1 : 2)); ss.forEach(k => { h += linea(S.muri[k].a, S.muri[k].b, '#ff3d8b', Math.max(9, S.muri[k].th * ui.view.s * .6), 'opacity=".75" class="prop"'); }); if (!x.sp) { const m = S.muri[ss[0]]; h += punto(x.tg.mid ? medio(m.a, m.b) : S.M.W[ss[0]].a === r.nodi[x.tg.i + 1] ? m.a : m.b, '#ff3d8b', 13); } } }
     if (dente && dente.frecce) { dente.frecce.forEach(f => { const p = scr(f.p); h += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="27" fill="#d81b60"/><g transform="translate(${n1(p[0])} ${n1(p[1])}) rotate(${f.g})"><path d="M-12 0H11M3 -8L12 0L3 8" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`; }); h += punto(dente.p, '#d81b60', 7); }
     return h; }
-  return {BLOCCHI, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, togliMuri, togliStanza, posa, togliAp, chiave, info, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, get q() { return q; }, get dente() { return dente; }};
+  return {BLOCCHI, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, togliMuri, togliStanza, gira, intero: w => { const pl = piano(), {M} = C.calcola(copia()); return interi(M, pl.walls.indexOf(w)).flatMap(r => M.R[r].segs.map(k => pl.walls[k].id)); }, capi, inclina, prove, posa, togliAp, chiave, info, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, get q() { return q; }, get dente() { return dente; }};
 })();
