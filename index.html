@@ -266,7 +266,7 @@ ol.help li{margin-bottom:4px}
   @page{size:A4 portrait;margin:12mm}
   body>*:not(#scheda){display:none!important}
   body{background:#fff!important}
-  #scheda{display:block;color:#1c2230;font:11pt Arial,sans-serif;--ink:#1c2230;--mut:#687185;--line:#dde1e8;--acc:#1f5fbf;--accbg:#e6efff;--warn:#a86a12;--warnbg:#fff3dc;--bad:#c0392b;--badbg:#fde8e5;--ok:#2f855a;--okbg:#e3f5ea;--wall:#d6d9e1;--wP:#1c2230;--wI:#b8860b;--wR:#d0342c;--grid:transparent;--cv:#fff;--note:#c99a06;--todo:#e8890c;--inkc:#7c3aed;--notebg:#fff8d9;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #scheda{display:block;color:#1c2230;font:11pt Arial,sans-serif;--ink:#1c2230;--mut:#687185;--line:#dde1e8;--acc:#1f5fbf;--accbg:#e6efff;--warn:#a86a12;--warnbg:#fff3dc;--bad:#c0392b;--badbg:#fde8e5;--ok:#2f855a;--okbg:#e3f5ea;--wall:#d6d9e1;--wP:#1c2230;--wI:#8a93a5;--wR:#d0342c;--grid:transparent;--cv:#fff;--note:#c99a06;--todo:#e8890c;--inkc:#7c3aed;--notebg:#fff8d9;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #scheda>div{break-before:page}
   #scheda>div:first-child{break-before:auto}
   #scheda .spg{height:271mm;display:flex;flex-direction:column}
@@ -282,6 +282,10 @@ ol.help li{margin-bottom:4px}
   #scheda h2{font-size:12pt;margin:0 0 2mm}
   #scheda .spl{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
   #scheda .spl svg{max-width:100%;max-height:100%}
+  #scheda .sdt{flex:1;min-height:0;display:flex;flex-wrap:wrap;gap:8mm 10mm;align-content:flex-start}
+  #scheda .sdt figure{margin:0}
+  #scheda .sdt figcaption{font-size:10.5pt;font-weight:bold;margin-bottom:2mm}
+  #scheda .sdt svg{display:block}
   #scheda .snote{font-size:8.5pt;color:#687185;margin-top:2mm}
   #scheda .stab table{font-size:8.5pt}
   #scheda .stab td,#scheda .stab td:first-child,#scheda .stab th{border:1px solid #c8ccd4;padding:1.2mm 1.8mm;width:auto;color:#1c2230;text-align:left}
@@ -416,7 +420,7 @@ const layerOf = w => w.tipo === 'W' ? 'W' : w.tipo === 'S' ? 'E' : (w.tipo === '
 const LAYS = [['P', 'Muri perimetrali'], ['I', 'Tramezzi'], ['R', 'Porte e finestre'], ['E', 'Superfici esterne'], ['S', 'Scale e ascensore'], ['Q', 'Quote e misure'], ['N', 'Nomi e m²'],
   ['H', 'Note a mano'], ['D', 'Disegno (linee)'], ['C', 'Linee di costruzione'], ['F', 'Foto'], ['B', 'Sfondo'], ['G', 'Sagoma altro piano'], ['O', 'Nord']];
 const lSt = id => ((typeof R !== 'undefined' && R && R.lay) || {})[id === 'W' ? 'R' : id] || {};   // le ringhiere stanno nel layer delle porte e finestre
-const lOff = id => ui.perScheda && id !== 'B' && id !== 'C' ? id === 'G' : id === 'N' ? !ui.labels : id === 'C' ? !!(lSt('C').off || (R.opt && R.opt.csHide)) : !!lSt(id).off;
+const lOff = id => ui.perScheda && id !== 'B' && id !== 'C' ? id === 'G' || !!ui.solo && ['H', 'F', 'O'].includes(id) : id === 'N' ? !ui.labels : id === 'C' ? !!(lSt('C').off || (R.opt && R.opt.csHide)) : !!lSt(id).off;
 const lLk = id => !!lSt(id).lk;
 const lUse = id => !lOff(id) && !lLk(id);   // si può selezionare e modificare
 const inkLay = k => k.cs ? 'C' : k.lin ? 'D' : 'H';
@@ -3188,7 +3192,7 @@ function draw() {
   // nodi
   if (ui.mode === 'draw' && !ui.perScheda) s += pl.nodes.map(n => `<circle cx="${X(n.x)}" cy="${Y(n.y)}" r="3" fill="var(--acc)"/>`).join('');
   // misure sulle facce (lato per lato, stanza per stanza)
-  ui.rbb = new Map(); ui.pbb = []; const K = ui.bk = Math.min(1.3, Math.max(0.3, v.s / 70));
+  ui.rbb = new Map(); ui.pbb = []; const K = ui.bk = ui.perScheda ? .9 : Math.min(1.3, Math.max(0.3, v.s / 70));
   // le caselle non si coprono: una che finirebbe sopra un'altra si sposta più in fuori
   const placed = [], ovl = b => placed.some(q => b[0] < q[0] + q[2] + 2 && q[0] < b[0] + b[2] + 2 && b[1] < q[1] + q[3] + 2 && q[1] < b[1] + b[3] + 2);
   const freeAt = (x, y, H, val, nS, step, max = 2) => { const txt = isFinite(val) ? f2(val) : '', bw = (txt ? Math.max(35, txt.length * 7 + 10) : 37) * K, bh = 19 * K;
@@ -3309,6 +3313,7 @@ function draw() {
     if (ui.mnew && !qed && !sel) { const r0 = Math.max(3, 4.5 * K); s += `<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${r0.toFixed(1)}" fill="var(--todo)" stroke="var(--cv)" stroke-width="1.5"/>`; ui.pbb.push({box:[mx - 12, my - 12, 24, 24], hb}); return; }
     const b = mbox(qx, qy, d.H, m ? q.meas : q.known ? q.len : NaN, m, bad, qed, sel);
     s += b.s; ui.pbb.push({box:b.box, hb}); });
+  if (ui.perScheda && !lOff('H')) (pl.notes || []).forEach(n => { const b = notaBox(n); placed.push([b.x, b.y, b.w, b.h]); });   // in scheda nessun numero finisce sotto una nota
   if (Q0 && pl.cuore) s += Scrivi.quote(placed);
   if (ui.placeDim && ui.dimHover) { const h = ui.dimHover, c = [X(h.x), Y(h.y)];
     if (h.seg) s += `<line x1="${X(h.seg[0][0])}" y1="${Y(h.seg[0][1])}" x2="${X(h.seg[1][0])}" y2="${Y(h.seg[1][1])}" stroke="var(--acc)" stroke-width="5" stroke-opacity=".3"/>`;
@@ -3345,8 +3350,7 @@ function draw() {
     const q = labPt(r, cc, fs), pv = `${X(q[0]).toFixed(1)} ${(Y(q[1]) - fs * 0.15).toFixed(1)}`;   // perno comune: girando la vista, nome e superficie restano nell'ordine giusto
     s += `<text data-pv="${pv}" x="${X(q[0])}" y="${Y(q[1]) - 2}" font-size="${fs}" text-anchor="middle" font-weight="600" fill="var(--ink)">${esc(r.nome)}</text><text data-pv="${pv}" x="${X(q[0])}" y="${Y(q[1]) + fs}" font-size="${fs * 0.85}" text-anchor="middle" fill="var(--mut)">${cc.det ? f2(cArea(cc)) + ' m²' : '… m²'}</text>`; });
   if (!lOff('H')) (pl.notes || []).forEach(n => {
-    const lines = String(n.t || '').split('\n'), x = SX(n.x), y = SY(n.y), sel = (ui.sel && ui.sel.k === 'n' && ui.sel.id === n.id) || inM('n', n.id);
-    const fs = n.g ? Math.max(13, [13, 19, 28][n.g] * Math.min(1.15, ui.view.s / 48)) : 13, u = fs / 13, w = (Math.max(40, ...lines.map(l => l.length * 7.3)) + 14) * u, h = (lines.length * 17 + 10) * u;   // mai sotto i 13 punti
+    const {lines, x, y, fs, u, w, h} = notaBox(n), sel = (ui.sel && ui.sel.k === 'n' && ui.sel.id === n.id) || inM('n', n.id);
     ui.nbb.set(n.id, [x, y, w, h]);
     s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="var(--notebg)" stroke="${sel ? 'var(--acc)' : 'var(--note)'}" stroke-width="${sel ? 2.5 : 1}"/>` +
       (n.t ? lines.map((l, i) => `<text x="${x + 7 * u}" y="${y + (18 + i * 17) * u}" font-size="${fs}" fill="var(--ink)">${esc(l)}</text>`).join('') : `<text x="${x + 7 * u}" y="${y + 18 * u}" font-size="${fs}" fill="var(--mut)" font-style="italic">Nota</text>`);
@@ -3372,9 +3376,11 @@ function dimTxt(x, y, H, txt, col, fw, lock) { const K = ui.bk || 1, fs = 11.5 *
     s += `<path d="M${(c[0] - 2 * u).toFixed(1)} ${(c[1] - .2 * u).toFixed(1)}h${(4 * u).toFixed(1)}v${(3 * u).toFixed(1)}h${(-4 * u).toFixed(1)}z M${(c[0] - 1.2 * u).toFixed(1)} ${(c[1] - .2 * u).toFixed(1)}v${(-1 * u).toFixed(1)}a${(1.2 * u).toFixed(1)} ${(1.2 * u).toFixed(1)} 0 0 1 ${(2.4 * u).toFixed(1)} 0v${(1 * u).toFixed(1)}" fill="none" stroke="${col}" stroke-width="${Math.max(.8, 1.1 * K).toFixed(2)}" stroke-opacity=".75"/>`; }
   return s; }
 // nome della stanza: più piccolo se la stanza è stretta
-// in scheda il nome e i m² non toccano i muri: se al centro non ci stanno si spostano nel punto più vicino dove ci stanno
+function notaBox(n) { const lines = String(n.t || '').split('\n'), fs = ui.perScheda ? [10, 12, 14][n.g || 0] : n.g ? Math.max(13, [13, 19, 28][n.g] * Math.min(1.15, ui.view.s / 48)) : 13, u = fs / 13;   // mai sotto i 13 punti; in scheda piccole: lì contano le misure
+  return {lines, x:SX(n.x), y:SY(n.y), fs, u, w:(Math.max(40, ...lines.map(l => l.length * 7.3)) + 14) * u, h:(lines.length * 17 + 10) * u}; }
+// in scheda il nome e i m² non toccano i muri né le note: se al centro non ci stanno si spostano nel punto più vicino dove ci stanno
 function labPt(r, cc, fs) { const c = cc.label; if (!ui.perScheda) return c; const v = ui.view.s, w = Math.max(String(r.nome || '').length * fs * .6, fs * 4) / 2 / v, h = fs * 1.2 / v;
-  const ok = p => [-1, 0, 1].every(i => [-1, 0, 1].every(j => G.compAt(p[0] + i * w, p[1] + j * h) === r._c)); if (ok(c)) return c;
+  const N = ui.solo ? [] : (piano().notes || []).map(notaBox), ok = p => [-1, 0, 1].every(i => [-1, 0, 1].every(j => G.compAt(p[0] + i * w, p[1] + j * h) === r._c)) && !N.some(b => SX(p[0] + w) > b.x && SX(p[0] - w) < b.x + b.w && SY(p[1] - h) > b.y && SY(p[1] + h) < b.y + b.h); if (ok(c)) return c;
   for (let d = .05; d < 3; d += .05) for (let i = 0; i < 16; i++) { const p = [c[0] + d * Math.cos(i * Math.PI / 8), c[1] + d * Math.sin(i * Math.PI / 8)]; if (ok(p)) return p; } return c; }
 function labFs(r, cc) { const v = ui.view, base = ui.perScheda ? 12 : Math.max(6, Math.min(15, v.s * 0.22)), wpx = (cc.bbox[2] - cc.bbox[0]) * v.s * 0.8, n = Math.max(4, String(r.nome || '').length);
   return Math.max(6, Math.min(base, wpx / (n * 0.62))); }
@@ -5320,7 +5326,21 @@ const FOGLI = {A4:[210, 297], A3:[297, 420]}, PXMM = 96 / 25.4;
 function tavolo() { const box = document.createElement('div'), st = document.createElement('style'); box.id = 'scheda'; box.style.cssText = 'display:block;position:fixed;left:-20000px;top:0'; st.textContent = cssScheda().replace(/height: 271mm/, 'height: 100%'); document.head.appendChild(st); document.body.appendChild(box);
   return {box, via() { box.remove(); st.remove(); }, metti(pg) { const f = document.createElement('div'), W = +pg.dataset.w || 210, H = +pg.dataset.h || 297; f.style.cssText = `width:${W}mm;height:${H}mm;padding:12mm;box-sizing:border-box;background:#fff;overflow:hidden`; f.append(pg); box.append(f); return {el:f, w:W, h:H}; }}; }
 // ogni piano nella scala più grande che ci sta con tutto dentro (misure, note, richiami): A4 dritto o girato, A3 quando sull'A4 servirebbe 1:200
-function schedaPiante(pagina) {
+// una stanza con misure che in pianta non stanno al loro posto si ridisegna da sola, nella prima scala in cui ci stanno tutte (o nella più grande che entra nel foglio)
+function schedaStanza(nome, r, den0, T, sta) {
+  const cc = G.comps[r._c], b = cc.bbox, L = 6000, c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; let best = null;
+  try { ui.solo = nome;
+    for (const den of [50, 40, 30, 25, 20, 10]) { if (den >= den0) continue;
+      const s = 1000 / den * PXMM; ui.view = {s, x:c[0] - L / 2 / s, y:c[1] - L / 2 / s}; draw(); const n = ui.spostate.length; if (best && n >= best.n) continue; $('#inkG').innerHTML = '';
+      const m = document.createElement('div'); m.innerHTML = `<svg viewBox="0 0 ${L} ${L}" width="${L}" height="${L}">${$('#svg').innerHTML.replace(/ id="[^"]*"/g, '')}</svg>`; T.box.replaceChildren(m); const O = m.firstChild.getBoundingClientRect(), g = .35 * s;
+      const E = [SX(b[0]) - g, SY(b[3]) - g, SX(b[2]) + g, SY(b[1]) + g], Q = e => { const q = e.getBoundingClientRect(); return [q.left - O.left, q.top - O.top, q.right - O.left, q.bottom - O.top]; };
+      m.querySelectorAll('.cuq,.richiamo').forEach(e => { const q = Q(e); E[0] = Math.min(E[0], q[0] - 4); E[1] = Math.min(E[1], q[1] - 4); E[2] = Math.max(E[2], q[2] + 4); E[3] = Math.max(E[3], q[3] + 4); });
+      m.querySelectorAll('line,rect,circle,path,polygon,polyline,text').forEach(e => { const q = Q(e), t = e.localName === 'text'; if (t ? q[0] < E[0] || q[1] < E[1] || q[2] > E[2] || q[3] > E[3] : q[2] < E[0] || q[3] < E[1] || q[0] > E[2] || q[1] > E[3]) e.remove(); });
+      const w = Math.ceil(E[2] - E[0]), h = Math.ceil(E[3] - E[1]), f = sta(w, h); if (!f) break;
+      best = {n, den, f, h, nome:r.nome, svg:`<svg viewBox="${E[0]} ${E[1]} ${w} ${h}" width="${w}" height="${h}">${m.firstChild.innerHTML}</svg>`}; if (!n) break; }
+  } finally { ui.solo = null; } return best;
+}
+function schedaPiante(pagina, dettagli) {
   const keep = {cur:R.cur, vrot:R.vrot, sel:ui.sel, view:ui.view, tab, lab:ui.labels, ap:ui.apCat, mode:ui.mode}, out = [], L = 6000, T = tavolo();
   try {
     ui.perScheda = true; if (tab !== 'pianta') { tab = 'pianta'; render(); } ui.labels = true; ui.apCat = null; ui.mode = 'select'; const svg = $('#svg');
@@ -5336,7 +5356,11 @@ function schedaPiante(pagina) {
         const w = Math.ceil(E[2] - E[0] + 8), h = Math.ceil(E[3] - E[1] + 8);
         const f = ['A4', ...(den > 75 ? ['A3'] : [])].flatMap(k => [[k, ...FOGLI[k]], [k, FOGLI[k][1], FOGLI[k][0]]]).find(([k, W, H]) => { const t = document.createElement('template'); t.innerHTML = pagina({...p, svg:'', foglio:k, W, H}, i); T.box.replaceChildren(); T.metti(t.content.firstElementChild); const a = T.box.querySelector('.spl'); p.k = Math.min(1, a.clientWidth / w, a.clientHeight / h); return p.k === 1 || den === 5000; });   // un segno rimasto lontanissimo: il piano si rimpicciolisce, non si perde mai
         if (!f) continue; if (p.k < 1) p.vera = false;
-        p.svg = p.svg.replace(/^<svg[^>]*>/, `<svg viewBox="${E[0] - 4} ${E[1] - 4} ${w} ${h}" width="${w * p.k}" height="${h * p.k}">`); [p.foglio, p.W, p.H] = f; out.push(p); break;
+        p.svg = p.svg.replace(/^<svg[^>]*>/, `<svg viewBox="${E[0] - 4} ${E[1] - 4} ${w} ${h}" width="${w * p.k}" height="${h * p.k}">`); [p.foglio, p.W, p.H] = f; out.push(p);
+        // poi le stanze fitte, ingrandite: quante ne entrano in ogni foglio
+        const prova = (F, [k, W, H]) => { const t = document.createElement('template'); t.innerHTML = dettagli({...p, foglio:k, W, H}, F).trim(); T.box.replaceChildren(); T.metti(t.content.firstElementChild); const a = T.box.querySelector('.sdt'); return a.scrollHeight <= a.clientHeight + 1 && a.scrollWidth <= a.clientWidth + 1; };
+        const FF = ['A4', 'A3'].flatMap(k => [[k, ...FOGLI[k]], [k, FOGLI[k][1], FOGLI[k][0]]]), D = [...new Set(ui.spostate)].map(n => [n, (pl.rooms || []).find(r => r.cn === n)]).filter(q => q[1] && G.comps[q[1]._c]).map(([n, r]) => schedaStanza(n, r, den, T, (w, h) => FF.find(f => prova([{nome:r.nome, den, svg:`<svg width="${w}" height="${h}"></svg>`}], f)))).filter(Boolean);
+        p.fitte = []; D.sort((a, b) => b.h - a.h).forEach(d => { const u = p.fitte.find(u => u.f === d.f && prova([...u.F, d], d.f)); if (u) u.F.push(d); else p.fitte.push({f:d.f, F:[d]}); }); break;
       }
     });
   } finally { T.via(); ui.perScheda = false; R.cur = keep.cur; R.vrot = keep.vrot; ui.sel = keep.sel; ui.view = keep.view; ui.labels = keep.lab; ui.apCat = keep.ap; ui.mode = keep.mode; tab = keep.tab; recompute(); render(); }
@@ -5376,9 +5400,11 @@ async function schedaHTML() {
   const breve = [R.indirizzo, ['Foglio', R.fg], ['part.', R.pla], ['sub', R.sub]].map(x => Array.isArray(x) ? String(x[1] || '').trim() && x.join(' ') : String(x || '').trim()).filter(Boolean).join(' · ');
   // legenda dei colori; la scala si scrive solo se la pianta è tutta misurata, altrimenti è uno schizzo
   const pianta = p => `<div class="spg" data-w="${p.W}" data-h="${p.H}">${head}${breve ? `<div class="sdati">${esc(breve)}</div>` : ''}<h2>Pianta — ${esc(p.nome)}${p.vera ? ` · scala 1:${p.den}${p.foglio === 'A3' ? ' (foglio A3)' : ''}` : ' · schizzo, non in scala'}</h2><div class="spl">${p.svg}</div>
-    <div class="snote"><b style="color:#1c2230">Nero col lucchetto</b> misurata · <b style="color:#2f855a">verde</b> ricavata dalle altre${p.manca ? ` · <b style="color:#e8890c">arancione</b> da misurare: ${p.manca === 1 ? 'manca 1 misura' : 'mancano ' + p.manca + ' misure'}` : ' · nessuna misura mancante'}${p.rosse ? ' · <b style="color:#c0392b">rosso</b> da ricontrollare' : ''}. Misure in metri.</div></div>`;
-  const piante = schedaPiante(pianta);
-  const pag = p => pianta(p)
+    <div class="snote"><b style="color:#1c2230">Nero col lucchetto</b> misurata · <b style="color:#2f855a">verde</b> ricavata dalle altre${p.manca ? ` · <b style="color:#e8890c">arancione</b> da misurare: ${p.manca === 1 ? 'manca 1 misura' : 'mancano ' + p.manca + ' misure'}` : ' · nessuna misura mancante'}${p.rosse ? ' · <b style="color:#c0392b">rosso</b> da ricontrollare' : ''}. Misure in metri.${p.fitte && p.fitte.length ? ` Ingrandite dopo: <b>${p.fitte.flatMap(u => u.F.map(d => esc(d.nome))).join(', ')}</b>.` : ''}</div></div>`;
+  const dettagli = (p, F) => `<div class="spg" data-w="${p.W}" data-h="${p.H}">${head}<h2>${esc(p.nome)} — stanze ingrandite${p.foglio === 'A3' ? ' (foglio A3)' : ''}</h2><div class="sdt">${F.map(d => `<figure><figcaption>${esc(d.nome)} · ${p.vera ? 'scala 1:' + d.den : 'non in scala'}</figcaption>${d.svg}</figure>`).join('')}</div>
+    <div class="snote">Le stesse misure della pianta, ognuna al suo posto. Misure in metri.</div></div>`;
+  const piante = schedaPiante(pianta, dettagli);
+  const pag = p => pianta(p) + p.fitte.map(u => dettagli({...p, foglio:u.f[0], W:u.f[1], H:u.f[2]}, u.F)).join('')
     + (p.tab ? `<div class="stab">${head}<h2 style="font-size:13pt">${esc(p.nome)}</h2>${p.tab}</div>` : '');
   let sez = ''; if ((R.sez || []).length) { recompute(); (R.sez || []).forEach((q, i) => { try { const d = sezDati(i); if (!d.piani.length) return; const sv = sezioneSvg(d).replace(' id="sezsvg"', '').replace(/<text[^>]*>Sezione [^<]*<\/text>/, '').replace('<svg ', `<svg width="${d.vb.w}" height="${d.vb.h}" `);
     sez += `<div class="spg">${head}<h2>Sezione ${esc(d.nome)}</h2><div class="spl">${sv}</div><div class="snote">Misure in metri; in corsivo grigio, con asterisco, le quote proposte e non ancora misurate.</div></div>`; } catch (e) {} }); }
