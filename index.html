@@ -5030,7 +5030,7 @@ $('#dScelta').addEventListener('click', e => { const t = e.target.closest('butto
   if ('posmappe' in t.dataset) { apriMappe(); return; }   // la finestra resta: si controlla e poi si conferma
   const via = 'posok' in t.dataset ? $('#posVia').value.trim() : ''; $('#dScelta').close();
   if (via) { undemo(); R.indirizzo = via; save(); updExpBadge(); render(); }
-  if (t.dataset.scrp) { R.cur = +t.dataset.scrp; faiScript(); } });
+  if (t.dataset.scrp) { const c = R.cur; try { R.cur = +t.dataset.scrp; faiScript(); } finally { R.cur = c; recompute(); } } });   // il piano aperto resta quello: «Annulla» scrive lì
 $('#dPiani').addEventListener('close', () => { if (tab === 'prj') render(); });
 
 /* ================= eventi ================= */
@@ -5431,7 +5431,7 @@ function faiScript() {
   if (avv.length && !confirm('Attenzione:\n\n- ' + avv.join('\n- ') + '\n\nGenerare lo script lo stesso?')) return;
   pl.ver = (pl.ver || 0) + 1;
   download(fileBase() + '_' + ascii(pl.nome).replace(/[^A-Za-z0-9_-]+/g, '_') + '_v' + pl.ver + '.scr', genScript(pl), 'text/plain');
-  save();
+  save(false);   // solo il numero di versione: non è una modifica da esportare
 }
 
 /* ================= Importa DXF — tappa 1: muri e tramezzi =================
