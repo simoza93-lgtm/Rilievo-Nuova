@@ -1068,7 +1068,7 @@ function varcoWall(pl, st) {
 function syncVarchi(pl) {
   let ch = false; ui.varcoWarn = [];
   const ids = new Set((pl.stairs || []).map(st => st.id)), find = id => { for (const w of pl.walls) { const ap = (w.ap || []).find(x => x.sc === id); if (ap) return {w, ap}; } return null; };
-  const drop = (f, keepMeasured) => { if (keepMeasured && (f.ap.pos || !f.ap.lp)) delete f.ap.sc; else f.w.ap = f.w.ap.filter(x => x !== f.ap); ch = true; };
+  const drop = (f, keepMeasured) => { if (keepMeasured && (f.ap.pos || !f.ap.lp || pl.cuore && !f.ap.dp)) delete f.ap.sc; else f.w.ap = f.w.ap.filter(x => x !== f.ap); ch = true; };
   // varchi rimasti senza scala: si tolgono, o diventano varchi normali se li hai già misurati
   pl.walls.forEach(w => (w.ap || []).slice().forEach(ap => { if (ap.sc && !ids.has(ap.sc)) drop({w, ap}, true); }));
   (pl.stairs || []).forEach(st => {
@@ -2038,13 +2038,18 @@ function applyAnchor(pl, st) {
 // muri del vano: se la scala sta in uno spazio chiuso poco più grande di lei, tutti i suoi muri; altrimenti solo quelli che la toccano
 function vanoWalls(pl, st) {
   const P = stairPrims(st), b = P.bbox, c = G.compAt(P.center[0], P.center[1]);
-  if (c >= 0 && G.comps[c].area <= (b[2] - b[0]) * (b[3] - b[1]) * 2.5) { const ws = new Set(); G.runs.forEach(r => { if (r.comp === c) r.walls.forEach(w => ws.add(w)); }); return [...ws]; }
+  if (c >= 0 && G.comps[c].area <= (b[2] - b[0]) * (b[3] - b[1]) * 2.5) { const r = pl.cuore && Ponte.S.rooms.filter(r => Cuore.dentro(P.center, r.P.map(p => Ponte.A(pl, p)))).sort((a, b) => a.area - b.area)[0]; if (r) return [...new Set(r.rm.sides.flatMap(s => s.segs))].map(k => pl.walls[k]);   // anche obliqui e riseghe
+    const ws = new Set(); G.runs.forEach(r => { if (r.comp === c) r.walls.forEach(w => ws.add(w)); }); return [...ws]; }
   const out = [];
   pl.walls.forEach(w => { const I = G.T.info.get(w.id); if (!I) return; const h = I.t / 2, o = I.o || 0;
     if (I.H) { const y = I.a.y + o, ov = Math.min(I.b.x + I.db, b[2]) - Math.max(I.a.x - I.da, b[0]); if (ov >= 0.10 && Math.min(Math.abs(y + h - b[1]), Math.abs(y - h - b[3])) <= 0.10) out.push(w); }
     else { const x = I.a.x + o, ov = Math.min(I.b.y + I.db, b[3]) - Math.max(I.a.y - I.da, b[1]); if (ov >= 0.10 && Math.min(Math.abs(x + h - b[0]), Math.abs(x - h - b[2])) <= 0.10) out.push(w); } });
   return out;
 }
+// scala nuova su un piano del nuovo calcolo, che non è quello aperto. Ricalcolando, l'origine del piano può spostarsi: la scala deve seguirla
+function riportaScala(da, i, vano, o) { const cur = R.cur, vista = {...ui.view}, tp = R.piani[i], v = orgOf(tp);
+  try { R.cur = i; recompute(); const n = orgOf(tp); o.x = r4(num(o.x) + v[0] - n[0]); o.y = r4(num(o.y) + v[1] - n[1]); const nw = vano.length ? copyWalls(da, tp, vano) : 0; (tp.stairs = tp.stairs || []).push(o); recompute(); return nw; }
+  finally { R.cur = cur; ui.view = vista; } }
 // copia i muri in un altro piano, nella stessa posizione, con tipo e spessore ma senza misure
 function copyWalls(src, dst, walls) {
   let n = 0; const o1 = orgOf(src), o0 = orgOf(dst), dx = o1[0] - o0[0], dy = o1[1] - o0[1];   // stessa posizione nell'edificio
@@ -2669,9 +2674,12 @@ function openRilievo(r) { clearTimeout(tSave); if (!R.demo) arcPut(R); R = r; ui
 const quando = iso => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('it-IT') + ' ' + d.toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'}); };
 window.addEventListener('beforeunload', e => { clearTimeout(tSave); if (!R.demo) arcPut(R); if (R.unexp && !R.demo) { e.preventDefault(); e.returnValue = ''; } });
 function undemo() { if (R.demo) { R.demo = false; R.id = uid(); } }
-function pushUndo() { const s = JSON.stringify(piano()); ui.redo = []; if (ui.undo[ui.undo.length - 1] !== s) ui.undo.push(s); if (ui.undo.length > 60) ui.undo.shift(); undemo(); }
-function undo() { Scrivi.via(); const cur = JSON.stringify(piano()); let s = ui.undo.pop(); while (s === cur && ui.undo.length) s = ui.undo.pop(); if (!s || s === cur) { toast('Niente da annullare.'); return; } (ui.redo = ui.redo || []).push(cur); R.piani[R.cur] = JSON.parse(s); ui.sel = null; update(true); }
-function redo() { Scrivi.via(); const cur = JSON.stringify(piano()); let s = (ui.redo || []).pop(); while (s === cur && ui.redo.length) s = ui.redo.pop(); if (!s || s === cur) { toast('Niente da ripetere.'); return; } if (ui.undo[ui.undo.length - 1] !== cur) ui.undo.push(cur); R.piani[R.cur] = JSON.parse(s); ui.sel = null; update(true); }
+// tutti = comando che scrive su più piani: Annulla li riporta tutti (ognuno al suo posto, anche se nel frattempo i piani sono cambiati)
+const fotoUndo = tutti => JSON.stringify(tutti ? {piani:R.piani} : piano()), suPiuPiani = s => !!s && s.startsWith('{"piani":');
+function daUndo(s) { const o = JSON.parse(s); if (suPiuPiani(s)) R.piani = R.piani.map(p => o.piani.find(x => x.id === p.id) || p); else R.piani[R.cur] = o; }
+function pushUndo(tutti) { const s = fotoUndo(tutti === true); ui.redo = []; if (ui.undo[ui.undo.length - 1] !== s) ui.undo.push(s); if (ui.undo.length > 60) ui.undo.shift(); undemo(); }
+function undo() { Scrivi.via(); const cur = s => fotoUndo(suPiuPiani(s)); let s = ui.undo.pop(); while (s === cur(s) && ui.undo.length) s = ui.undo.pop(); if (!s || s === cur(s)) { toast('Niente da annullare.'); return; } (ui.redo = ui.redo || []).push(cur(s)); daUndo(s); ui.sel = null; update(true); }
+function redo() { Scrivi.via(); const cur = s => fotoUndo(suPiuPiani(s)); let s = (ui.redo || []).pop(); while (s === cur(s) && ui.redo.length) s = ui.redo.pop(); if (!s || s === cur(s)) { toast('Niente da ripetere.'); return; } if (ui.undo[ui.undo.length - 1] !== cur(s)) ui.undo.push(cur(s)); daUndo(s); ui.sel = null; update(true); }
 function download(name, text, type) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type}));
   a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -2705,7 +2713,7 @@ function recompute() {
   (pl.stairs || []).forEach(st => { if (!applyAnchor(pl, st) || !st.anc) anchorStair(pl, st); });
   if (JSON.stringify((pl.stairs || []).map(st => [st.x, st.y])) !== st0) G = geometry(pl);
   (pl.pil || []).forEach(p => { pilAgg(pl, p); if (!applyAnchor(pl, p) || !p.anc) anchorStair(pl, p); });
-  if (syncVarchi(pl)) { if (!pl.cuore) placeAps(pl); G = geometry(pl); }
+  if (syncVarchi(pl)) { if (pl.cuore) Ponte.varchi(pl); else placeAps(pl); G = geometry(pl); }
   G.warns.push(...(ui.varcoWarn || []));
   DMSKIP.forEach(id => G.warns.push({w:id, t:'Spostamento di lato non applicato a questo muro.'}));
   syncRooms(pl, G); if (pl.cuore) Ponte.dopo(pl);
@@ -3499,7 +3507,7 @@ function bindCanvas() {
         snapStair(d.st); anchorStair(pl, d.st, false); undemo(); update(true); return; }
       if (d.nuovo) { const st = ui.scGhost; ui.scGhost = null; if (ui.apCat !== 'scale') ui.placeSc = false; updTools(); if (!st) return; pushUndo(); undemo(); snapStair(st); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); update(true); toast(st.tipo === 'lift' ? 'Ascensore posato. Con «Seleziona» toccalo per le misure del vano e per girare la porta.' : 'Scala posata. Con «Seleziona» toccala per tipo, verso e misure.'); return; }
       if (!d.moved) { ui.sel = {k:'s', id:d.st.id}; draw(); renderSide(); return; }
-      pl.walls.forEach(w => (w.ap || []).forEach(ap => { if (ap.sc === d.st.id && ap.pos) { delete ap.pos; ap.dp = true; } }));
+      pl.walls.forEach(w => (w.ap || []).forEach(ap => { if (ap.sc === d.st.id && pl.cuore) pl.cuore.par = pl.cuore.par.filter(p => p.a.ap !== ap.cu && p.b.ap !== ap.cu); else if (ap.sc === d.st.id && ap.pos) { delete ap.pos; ap.dp = true; } }));
       snapStair(d.st); anchorStair(pl, d.st, false); undemo(); update(true); return; }
     if (apDrag) { const a = apDrag; apDrag = null; const gh = ui.ghost; ui.ghost = null;
       if (!a.moved && a.box) { openInline(a.box); return; }
@@ -5163,24 +5171,26 @@ document.addEventListener('click', e => {
     if (id === 'bStRstAll') { pushUndo(); delete scs.ed; edSync(scs); ui.stK = null; update(true); toast('Gradini tornati alla forma automatica.'); return; }
     if (id === 'bStRst') { pushUndo(); if (scs.ed) { delete scs.ed[ui.stK]; if (!Object.keys(scs.ed).length) delete scs.ed; } edSync(scs); update(true); return; }
     if (id === 'bRotS') { pushUndo(); rotateStair(scs); snapStair(scs); anchorStair(pl, scs, false); R.piani.forEach(pp => (pp.stairs || []).forEach(o => { if (o !== scs && o.link === scs.link) { rotateStair(o); anchorStair(pp, o); } })); update(true); return; }
-    if (id === 'bLinkS' || id === 'bLinkAll') {
+    if (id === 'bLinkS' || id === 'bLinkAll') { closeInline(true);
       const up = scs.dir !== 'scende', vano = ui.copyVano !== false ? vanoWalls(pl, scs) : [];
       const last = up ? (id === 'bLinkAll' ? R.piani.length - 1 : R.cur + 1) : R.cur - 1;
       if (!R.piani[last] || last === R.cur) { toast(up ? 'Aggiungi prima il piano superiore (tasto del piano in basso a sinistra).' : 'Non c\'è un piano inferiore.'); return; }
       const fl = f => ({n:f.n, a:f.a, n1:f.n1});
-      let made = 0, nw = 0, prev = scs;
+      pushUndo(true); let made = 0, nw = 0, prev = scs;
       const step = (ti, dir, vals) => { const tp = R.piani[ti]; let o = (tp.stairs || []).find(x => x.link === scs.link);
         if (o) { if (dir === 'inter' && o.dir === 'scende') { Object.assign(o, {dir:'inter', nA:o.n, aA:o.a, n1A:o.n1, naA:o.na || ''}); made++; } return o; }
         o = Object.assign({}, scs, {id:uid(), dir, anc:null, nA:'', aA:'', n1A:'', naA:''}, vals); { const o1 = orgOf(pl), o0 = orgOf(tp); o.x = r4(num(scs.x) + o1[0] - o0[0]); o.y = r4(num(scs.y) + o1[1] - o0[1]); } if (scs.ed) o.ed = JSON.parse(JSON.stringify(scs.ed)); made++;
+        if (tp.cuore) { nw += riportaScala(pl, ti, vano, o); return o; }
         if (vano.length) nw += copyWalls(pl, tp, vano);
         (tp.stairs = tp.stairs || []).push(o); anchorStair(tp, o); return o; };
-      if (!up) step(last, 'sale', fl(scs));
+      try { if (!up) step(last, 'sale', fl(scs));
       else for (let ti = R.cur + 1; ti <= last; ti++) {
         const top = ti === R.piani.length - 1 || ti === last && id === 'bLinkS';
         // il tratto che arriva qui è quello che parte dal piano sotto; il nuovo tratto che parte riprende quelle misure (piano tipo)
         prev = step(ti, top ? 'scende' : 'inter', top ? fl(prev) : Object.assign(fl(prev), {nA:prev.n, aA:prev.a, n1A:prev.n1, naA:prev.na || ''}));
       }
-      save();
+      } catch (e) { console.error(e); daUndo(ui.undo.pop()); update(true); toast('Scala non riportata: con questi muri il calcolo non riesce. I piani sono rimasti com\'erano.'); return; }
+      if (!made) ui.undo.pop(); if (pl.cuore) recompute(); save();
       toast(made ? (scs.tipo === 'lift' ? 'Ascensore riportato' : 'Scala riportata') + (made > 1 ? ' su ' + made + ' piani' : ' in «' + R.piani[last].nome + '»') + (nw ? ', con i muri del vano senza misure' : '') + '. Cancella i muri che in un piano non ci sono.' : scs.tipo === 'lift' ? 'L\'ascensore c\'è già.' : 'La scala c\'è già.');
       return; }
   }
@@ -5255,7 +5265,8 @@ function setPnew(v) { ui.pnew = v; try { localStorage.setItem('rilievo2-pstile',
 // scelta rapida della grafica, nella barra (c'è anche a schermo intero): il nome dice quella in uso
 function tastoGrafica() { return `<button class="tb sm${ui.pnew ? ' on' : ''}" id="bGrafica" aria-pressed="${ui.pnew}" title="Cambia la grafica della pianta"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 12h16M12 4v8"${ui.pnew ? ' stroke-width="3"' : ''}/></svg><span>${ui.pnew ? 'Mod chiara' : 'Mod scura'}</span></button>`; }
 function tastoPiani() { return `<button id="bPiani" title="Piani del rilievo"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg><span>${esc(piano().nome)}</span><svg viewBox="0 0 24 24"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>`; }
-function cambiaPiano(i) { closeInline(true); Scrivi.via(); R.cur = i; ui.alli = null; ui.sel = null; ui.undo = []; ui.redo = []; ui.fitted = false; render(); save(); }
+// la scala appena riportata si annulla anche dal piano dove si va a vederla
+function cambiaPiano(i) { closeInline(true); Scrivi.via(); R.cur = i; ui.alli = null; ui.sel = null; ui.undo = ui.undo.slice(-1).filter(suPiuPiani); ui.redo = []; ui.fitted = false; render(); save(); }
 // il piano nuovo va sotto il primo piano di livello più alto; con un nome scritto a mano va in cima
 function aggiungiPiano(nome) { const L = livello(nome); let i = L === null ? -1 : R.piani.findIndex(p => livello(p.nome) !== null && livello(p.nome) > L); if (i < 0) i = R.piani.length;
   R.piani.splice(i, 0, {id:uid(), nome, ver:0, nodes:[], walls:[], rooms:[], ...(R.piani.some(p => p.cuore) ? {cuore:Scrivi.nuovo()} : {})}); cambiaPiano(i); }
