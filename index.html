@@ -3871,7 +3871,7 @@ function track(p, stroke) {
   [0, 1].forEach(ax => {
     const key = ax ? 'y' : 'x', o = 1 - ax; if (T.only != null && ax !== T.only) { T[key] = null; return; } let cur = T[key];
     if (cur) { const d = Math.abs(p[ax] - cur.v), va = Math.abs(ax ? vy : vx), vo = Math.abs(ax ? vx : vy), parte = Math.abs(cur.v - s0[ax]) < TRK.IN && va > 2 * vo;   // parte = si allontana dritto dal livello da cui è partito: un dente corto e veloce non va trattenuto
-      if (d > TRK.MAX || (d > TRK.OUT && (parte || now - cur.t > TRK.HOLD))) cur = T[key] = null; }
+      if (d > TRK.MAX || (d > TRK.OUT && (parte || ui.newType === 'S' && ui.mode === 'draw' || now - cur.t > TRK.HOLD))) cur = T[key] = null; }
     if (!cur) {
       let best = null, bd = TRK.IN;
       // muri attraversati: la penna si ferma sull'asse del muro
