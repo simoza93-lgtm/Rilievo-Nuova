@@ -2151,6 +2151,16 @@ function pdMuovi(e, P, j, v, fermi) { const G = pdVeri(P), n = G.length, l = pdL
 function pdSistema(sc, i, fermi, j) { const e = sc.el[i]; [j, ...Object.keys(e.pm).map(Number).filter(k => k !== j)].forEach(k => { const P = stP(sc).el[i], G = pdVeri(P); if (!(num(e.pm[k]) > 0) || pdTorna(G, e.pm, k) || pdAlz(G, k, P.b, true)) return; const pi = pdMuovi(e, P, k, num(e.pm[k]), fermi); if (pi) e.pi = pi; }); }
 const pdRiga = P => { const G = pdVeri(P); return G.findIndex((_, k) => pdAlz(G, k, P.b, true)); };   // il lato che è proprio l'alzata
 const pdFermi = (st, i) => { const p = stairPrims(st).tr.find(t => t.g && t.i === i + 1).poly; return p.map((a, k) => pdMuro(a, p[(k + 1) % p.length])); };
+// la stanza è cambiata: C = [{i, j, ax, d}] lati del pianerottolo che erano contro un muro e dove sta ora la faccia (ax 0 = x, 1 = y).
+// La scala segue un muro per direzione (di preferenza quello accanto all'alzata); gli altri lati vanno al loro muro solo se le misure scritte lo permettono
+function pdSegui(st, C) { const com = chCom(st), usati = new Set(), dove = c => { const V = stairPrims(st).tr.find(t => t.g && t.i === c.i + 1); return V && V.poly[c.j] && c.d - V.poly[c.j][c.ax]; };
+  [0, 1].forEach(ax => { const vicino = c => { const P = stP(st).el[c.i], G = pdVeri(P); return c.i * 2 + ([c.j - 1, c.j + 1].some(k => pdAlz(G, (k + G.length) % G.length, P.b)) ? 0 : 1); }, L = C.filter(c => c.ax === ax && dove(c) != null).map(c => ({c, d:dove(c), v:vicino(c)})).sort((a, b) => a.v - b.v || Math.abs(a.d) - Math.abs(b.d)); if (!L.length) return;
+    const k = ax ? 'y' : 'x'; if (Math.abs(L[0].d) > 1e-4) st[k] = r4(num(st[k]) + L[0].d); usati.add(L[0].c);
+    L.slice(1).forEach(({c}) => { const e = st.el[c.i], P = stP(st).el[c.i], G = pdVeri(P), V = stairPrims(st).tr.find(t => t.g && t.i === c.i + 1).poly, D = dove(c), la = Math.abs(G[(c.j + 1) % G.length][0] - G[c.j][0]) < 1e-4 ? 0 : 1; if (Math.abs(D) < 1e-4) return;
+      const g = pdLegati(G, q => pdTorna(G, e.pm || {}, q) || pdAlz(G, q, P.b, true))[la], m = g[c.j], fermo = q => g.some((z, i) => z === m && g[i] === g[q.j]); if ([...usati].some(q => q.i === c.i && q.ax === ax && fermo(q)) || G.some((q, i) => g[i] === m && pdAlz(G, i, P.b, true))) return;
+      const r = V.findIndex((q, i) => Math.abs(G[(i + 1) % G.length][la] - G[i][la]) > 1e-3), s = Math.sign((V[(r + 1) % V.length][ax] - V[r][ax]) * (G[(r + 1) % G.length][la] - G[r][la])), pi = e.pi.map((q, i) => g[i] === m ? (la ? [q[0], r4(q[1] + s * D), ...q.slice(2)] : [r4(q[0] + s * D), ...q.slice(1)]) : q), N = pdVeri({pi, f:P.f, b:P.b});
+      if (N.every((a, i) => { const z = (i + 1) % N.length; return (N[z][0] - a[0]) * (G[z][0] - G[i][0]) + (N[z][1] - a[1]) * (G[z][1] - G[i][1]) > 0; }) && !pdErrore(N, (P.m - 1) * P.p, P.b)) { e.pi = pi; usati.add(c); } }); });
+  linkedStairs(st).forEach((o, i) => { if (JSON.stringify(o.el) === JSON.stringify(st.el)) return; o.el = JSON.parse(JSON.stringify(st.el)); scFermo(com[i + 1], o); }); }
 // misura presa: v vuoto = tolta. Se non torna con le altre resta scritta, in rosso
 function pdMisura(sc, i, j, v) { const com = chCom(sc), fermi = pdFermi(sc, i), e = sc.el[i], pm = e.pm = e.pm || {}, P = stP(sc).el[i], largo = pdAlz(pdVeri(P), j, P.b, true), b0 = i ? e.b : sc.b, pi0 = e.pi, pm0 = {...pm};
   if (!v) delete pm[j]; else { pm[j] = v; if (largo) { if (i) e.b = v; else sc.b = v; } pdSistema(sc, i, fermi, j); }
@@ -4025,7 +4035,9 @@ function trkShow(q) {
 /* ---- caselle delle misure: si scrive direttamente sulla tavola ---- */
 function boxAt(p) {
   const inside = (b, t) => p[0] >= b[0] - t && p[0] <= b[0] + b[2] + t && p[1] >= b[1] - t && p[1] <= b[1] + b[3] + t;
-  for (let i = (ui.pbb || []).length - 1; i >= 0; i--) { const it = ui.pbb[i]; if (!lUse(it.hb.kind === 'il' || it.hb.kind === 'par' ? 'D' : 'Q')) continue; if (inside(it.box, 3)) return Object.assign({box:it.box}, it.hb); }
+  // caselle che si toccano: vince quella col centro più vicino al dito, a pari distanza l'ultima disegnata
+  let v = null, dv = Infinity; for (const it of ui.pbb || []) { if (!inside(it.box, 3) || !lUse(it.hb.kind === 'il' || it.hb.kind === 'par' ? 'D' : 'Q')) continue; const b = it.box, d = Math.hypot(p[0] - b[0] - b[2] / 2, p[1] - b[1] - b[3] / 2); if (d <= dv) { v = it; dv = d; } }
+  if (v) return Object.assign({box:v.box}, v.hb);
   if (lUse('Q')) for (const [key, b] of (ui.rbb || new Map())) if (inside(b, 4)) return {key, box:b};
   for (const [fk, b] of (ui.fbb || new Map())) if (inside(b, 4)) { const fc = G.facs.find(f => f.key === fk); if (fc && fc.ext) return {key:fc.ext.key, box:b, fac:true}; }
   return null;

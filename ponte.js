@@ -112,6 +112,7 @@ const Ponte = (() => {
         const f = z.map(c => c && c.k >= 0 ? {c, d: c.d, f: sua(T, pl.walls[c.k], c)} : null);
         if (z[0] && z[0].sp) { const q = f[0] && f[1] && C.inc(f[0].f, f[1].f); if (q) { o.x = r4(q[0]); o.y = r4(q[1]); } else persi.push(s); }   // spigolo: incrocio delle due facce
         else { const L = f.filter(Boolean); if (L.length) [o.x, o.y] = posto(L, [num(o.x), num(o.y)]).map(r4); }
+        const pd = s[0] === 's' && pdC(o) ? [...seg].filter(([q, c]) => q.startsWith('pd:' + o.id + ':') && c.k >= 0).map(([q, c]) => { const f = sua(T, pl.walls[c.k], c), ax = c.ax === 'x' ? 0 : 1, [i, j] = q.split(':').slice(2).map(Number); return {i, j, ax, d: f.d * f.n[ax], ok: Math.abs(f.n[ax]) > .999}; }).filter(c => c.ok) : []; if (pd.length) pdSegui(o, pd);   // pianerottolo disegnato: ogni lato segue il suo muro
         mossi.set(s, z); }
       if (s[0] === 'q') suNodo(pl, o); }); }
   // l'aggancio dell'app (anc) si riscrive sul nodo del muro giusto; la parziale misurata dalla scala al muro ritrova il suo lato
@@ -172,6 +173,9 @@ const Ponte = (() => {
     lista(pl).forEach(([s, o]) => { const v = [num(o.x), num(o.y)], cand = facce(ingombro(s, o)); let due = null;
       if (s[0] === 'q') { const c = cand.filter(c => c.dd < 0.01 && c.gap < 0.6).sort((a, b) => a.gap - b.gap), y = c[0] && c.find(x => C.inc(c[0].fc, x.fc)); if (y) due = [c[0], y]; }
       const sp = !!due; (due || assi(cand, s, mossi.has(s), ingombro(s, o))).forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, Object.assign({v, s: c.s, n: c.fc.n.map(r4), e: c.e}, sp ? {sp: 1} : {ax: c.ax, d: scarto(c.fc, v)}))); });
+    // lati dei pianerottoli disegnati contro un muro
+    (pl.stairs || []).filter(pdC).forEach(o => stairPrims(o).tr.forEach(t => { if (!t.g || !o.el[t.i - 1].pi || o.el[t.i] && !o.el[t.i].at) return; t.poly.forEach((a, j) => { const b = t.poly[(j + 1) % t.poly.length], k = Math.abs(b[0] - a[0]) < 1e-3 ? 'x' : Math.abs(b[1] - a[1]) < 1e-3 ? 'y' : ''; if (!k || !pdMuro(a, b)) return;
+      const c = facce([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]).find(c => c.ax === k && c.dd < 0.02 && c.gap === 0); if (c) metti('pd:' + o.id + ':' + (t.i - 1) + ':' + j, c.k, c.f, {ax: k, s: c.s, n: c.fc.n.map(r4)}); }); }));
     // note e stanze: basta ricordare dove stanno ora le due pareti di riferimento (o il loro spigolo, se la stanza è obliqua: mai due pareti quasi parallele, si incrociano lontanissimo)
     const ricorda = (s, b, st) => { const cand = facce(b, st), due = assi(cand, s, fermi.has(s), b), o = [r4(b[0]), r4(b[1])]; if (due.length === 2 || !cand[0]) { due.forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, {o, ax: c.ax, s: c.s, n: c.fc.n.map(r4), v: [r4(c.fc.d), r4(c.fc.d)], d: scarto(c.fc, o)})); return; }
       const n = cand[0].fc.n, y = cand.find(x => Math.abs(n[0] * x.fc.n[1] - n[1] * x.fc.n[0]) > .35), q = y && C.inc(cand[0].fc, y.fc); if (q) [cand[0], y].forEach((c, i) => metti(s + ':' + (i + 1), c.k, c.f, {sp: 1, s: c.s, n: c.fc.n.map(r4), v: q.map(r4)})); };
