@@ -1775,6 +1775,12 @@ function calcoli(pl) {
     return {r, c, cat, S, per:c.det ? c.per || 0 : NaN, H, V:isFinite(H) ? S * H : NaN, Af, ratio:Af > 0 ? S / Af : NaN, raiOk, hp, hOk};
   }).filter(Boolean);
 }
+// totali delle stanze note: n = quante ne mancano. Le superfici esterne non hanno volume, quindi lì non manca
+const somma = (rows, k) => { const v = rows.map(r => r[k]).filter(x => isFinite(x)); return {t:v.length ? v.reduce((a, b) => a + b, 0) : NaN, n:rows.length - v.length}; };
+function totPiano(rows) {
+  const s = somma(rows, 'S'), v = somma(rows.filter(r => r.cat !== 'E'), 'V');
+  return {lab:'Totale piano' + (s.n && isFinite(s.t) ? ` (parziale: ${s.n === 1 ? 'manca 1 ambiente' : `mancano ${s.n} ambienti`})` : ''), S:f2(s.t), V:f2(v.t) + (v.n && isFinite(v.t) ? ' (parziale)' : '')};
+}
 
 /* ================= scale ================= */
 const TIPI_SC = {dritta:'Dritta', L:'A L', U:'A U', chiocciola:'A chiocciola', asc:'Attorno all\'ascensore', lift:'Ascensore'};
@@ -4834,8 +4840,7 @@ function setW(w, path, v) { const ps = path.split('.'); if (ps[0] === 'ap') { co
 function renderCalc() {
   const pl = piano(), rows = calcoli(pl), rai = num(R.rai);
   if (!rows.length) return '<div class="card mut">Nessun ambiente chiuso in questo piano.</div>' + stairsCalc(pl);
-  const tot = rows.reduce((t, r) => ({S:t.S + r.S, V:t.V + (isFinite(r.V) ? r.V : 0)}), {S:0, V:0});
-  const byDest = {}; rows.forEach(r => { byDest[r.r.dest] = (byDest[r.r.dest] || 0) + r.S; });
+  const tot = totPiano(rows), byDest = {}; rows.forEach(r => { (byDest[r.r.dest] = byDest[r.r.dest] || []).push(r); });
   const chk = v => v === null ? '<span class="mut">—</span>' : v ? '<span class="b g">ok</span>' : '<span class="b r">no</span>';
   return `<div class="card"><div class="cardh">${esc(pl.nome)} <small>RAI minimo 1/${esc(R.rai)} per gli abitabili · altezze minime ${esc(R.hA)} m (abitabili) e ${esc(R.hC)} m (accessori)</small></div>
   ${rows.some(r => !r.c.det) ? '<div class="msg w">Gli ambienti con «—» non sono ancora chiusi dalle misure: la superficie compare quando avrai misurato i muri attorno.</div>' : ''}
@@ -4844,9 +4849,9 @@ function renderCalc() {
   ${rows.map(r => `<tr><td><b>${esc(r.r.nome)}</b></td><td>${esc(r.r.dest)}${r.cat === 'A' ? '' : ' <span class="mut">(acc.)</span>'}</td>
     <td class="n">${f2(r.S)}</td><td class="n">${f2(r.per)}</td><td class="n">${f2(r.H)}${r.hp ? '*' : ''}</td><td class="n">${f2(r.V)}</td><td class="n">${f2(r.Af)}</td>
     <td class="n">${isFinite(r.ratio) ? '1/' + r.ratio.toFixed(1).replace('.', ',') : '—'}</td><td>${chk(r.raiOk)}${r.cat === 'A' && r.raiOk === false ? ` <span class="mut">serve ${f2(r.S / rai)} m²</span>` : ''}</td><td>${chk(r.hOk)}</td></tr>`).join('')}
-  </tbody><tfoot><tr><td colspan="2"><b>Totale piano</b></td><td class="n"><b>${f2(tot.S)}</b></td><td></td><td></td><td class="n"><b>${f2(tot.V)}</b></td><td colspan="4"></td></tr></tfoot></table></div>${rows.some(r => r.hp) ? `<p class="hint">${H_PART}</p>` : ''}
+  </tbody><tfoot><tr><td colspan="2"><b>${tot.lab}</b></td><td class="n"><b>${tot.S}</b></td><td></td><td></td><td class="n"><b>${tot.V}</b></td><td colspan="4"></td></tr></tfoot></table></div>${rows.some(r => r.hp) ? `<p class="hint">${H_PART}</p>` : ''}
   <h3>Superficie netta per destinazione</h3>
-  <div class="tw"><table><tbody>${Object.entries(byDest).map(([d, s]) => `<tr><td>${esc(d)}</td><td class="n">${f2(s)} m²</td></tr>`).join('')}</tbody></table></div>
+  <div class="tw"><table><tbody>${Object.entries(byDest).map(([d, l]) => { const s = somma(l, 'S'); return `<tr><td>${esc(d)}</td><td class="n">${isFinite(s.t) ? f2(s.t) + ' m²' + (s.n ? ' (parziale)' : '') : '—'}</td></tr>`; }).join('')}</tbody></table></div>
   <p class="hint">Superficie finestrata = larghezza × altezza di finestre e uscite (luce del vano); «—» finché ce n'è una da misurare. Una finestra tra due ambienti conta per entrambi. Limiti da verificare con il regolamento edilizio comunale.</p></div>` + stairsCalc(pl);
 }
 const campo = (k, l, dec = true, cls = '') => `<div class="${cls}"><label class="l">${l}</label><input data-s="${k}" value="${esc(R[k])}" ${dec ? 'inputmode="decimal"' : ''}></div>`;
@@ -5360,11 +5365,11 @@ function schedaPiante() {   // disegna ogni piano su un foglio fisso, senza sele
 function schedaTab(pl) {   // ambienti, porte e finestre e note del piano aperto (G è già calcolato)
   const nomeC = c => { if (!(c >= 0)) return 'esterno'; const r = (pl.rooms || []).find(x => x._c === c); return r ? r.nome || 'ambiente senza nome' : 'esterno'; };
   const ok = v => v === null ? '—' : v ? 'ok' : 'no';
-  const rows = calcoli(pl);
+  const rows = calcoli(pl), tot = totPiano(rows);
   let h = '';
   if (rows.length) h += `<h2>Ambienti</h2><table><thead><tr><th>Ambiente</th><th>Destinazione</th><th class="n">Sup. netta (m²)</th><th class="n">Perimetro (m)</th><th class="n">Altezza (m)</th><th class="n">Volume (m³)</th><th class="n">Sup. finestrata (m²)</th><th class="n">Rapporto</th><th>RAI</th><th>Alt.</th></tr></thead><tbody>`
     + rows.map(r => `<tr><td>${esc(r.r.nome)}</td><td>${esc(r.r.dest)}</td><td class="n">${f2(r.S)}</td><td class="n">${f2(r.per)}</td><td class="n">${f2(r.H)}${r.hp ? '*' : ''}</td><td class="n">${f2(r.V)}</td><td class="n">${f2(r.Af)}</td><td class="n">${isFinite(r.ratio) ? '1/' + r.ratio.toFixed(1).replace('.', ',') : '—'}</td><td>${ok(r.raiOk)}</td><td>${ok(r.hOk)}</td></tr>`).join('')
-    + `<tr><td colspan="2"><b>Totale piano</b></td><td class="n"><b>${f2(rows.reduce((t, r) => t + (isFinite(r.S) ? r.S : 0), 0))}</b></td><td></td><td></td><td class="n"><b>${f2(rows.reduce((t, r) => t + (isFinite(r.V) ? r.V : 0), 0))}</b></td><td colspan="4"></td></tr></tbody></table>${rows.some(r => r.hp) ? `<div class="snote">${H_PART}</div>` : ''}`;
+    + `<tr><td colspan="2"><b>${tot.lab}</b></td><td class="n"><b>${tot.S}</b></td><td></td><td></td><td class="n"><b>${tot.V}</b></td><td colspan="4"></td></tr></tbody></table>${rows.some(r => r.hp) ? `<div class="snote">${H_PART}</div>` : ''}`;
   const mis = (v, no) => no ? 'da misurare' : f2(num(v));
   const ops = (G.ops || []).map(o => ({o, tra:[...new Set((o.cs || []).map(nomeC))].sort((x, y) => (x === 'esterno') - (y === 'esterno')).join(' / ')})).sort((a, b) => a.tra.localeCompare(b.tra, 'it'));
   if (ops.length) h += `<h2>Porte e finestre</h2><table><thead><tr><th>Tra</th><th>Tipo</th><th class="n">Larghezza (m)</th><th class="n">Altezza (m)</th><th class="n">Davanzale (m)</th></tr></thead><tbody>`
