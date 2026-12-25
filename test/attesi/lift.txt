@@ -17,7 +17,7 @@
  "toast": "AXe posato. Con «SXa» X per le misure del vano e per girare la porta.",
  "Xo": {
   "titolo": "AXe Elimina Xre",
-  "campi": "ax,ay,as,pw",
+  "campi": "cx,cy,pw,pd,due,ax,ay,as",
   "tipoScala": false
  },
  "X": "destra",

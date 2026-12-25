@@ -1803,7 +1803,7 @@ const TIPI_SCALA = Object.fromEntries(Object.entries(TIPI_SC).filter(([k]) => k 
 // scala attorno all'ascensore: porta dell'ascensore verso l'ingresso (lato senza rampe), il fondo, la prima o l'ultima rampa
 const ASC_PS = {ing:'Verso l\'ingresso', fondo:'Verso il fondo', r1:'Verso la prima rampa', rU:'Verso l\'ultima rampa'};
 const H_TAGLIO = 1.40;   // piano di taglio della pianta: oltre si disegna tratteggiato
-const SC_SYNC = ['tipo', 'rot', 'mano', 'b', 'b2', 'b3', 'b4', 'p', 'pian', 'pianL', 'g', 'pPon', 'pP', 'pPL', 'pAon', 'pA', 'pAL', 'D', 'ang', 'comune', 'nr', 'ax', 'ay', 'as', 'pw', 'ps', 'el'];   // forma comune a tutti i piani; alzate e alzata sono di ogni tratto
+const SC_SYNC = ['tipo', 'rot', 'mano', 'b', 'b2', 'b3', 'b4', 'p', 'pian', 'pianL', 'g', 'pPon', 'pP', 'pPL', 'pAon', 'pA', 'pAL', 'D', 'ang', 'comune', 'nr', 'ax', 'ay', 'as', 'pw', 'ps', 'cx', 'cy', 'pd', 'el'];   // forma comune a tutti i piani; alzate e alzata sono di ogni tratto
 const SC_DIR = {sale:'Sale (partenza)', inter:'Sale e scende (piano intermedio)', scende:'Scende (arrivo)'};
 /* ---- scala a elementi: st.el = [{m: alzate, L: lunghezza misurata, b: larghezza se diversa dalla prima, g: svolta (su dritto, dx, sx, Udx, Usx), w: gradini nell'angolo (1 = pianerottolo), D: profondità, z: distanza tra le rampe}];
    st.H = altezza totale. La prima rampa sale verso l'alto del disegno (poi st.rot); g, w, D e z dicono come si arriva alla rampa da quella prima ---- */
@@ -1831,7 +1831,8 @@ function stP(st) {
   out.pAon = ld && !!st.pAon; out.pA = v('pA', bL); out.pAL = Math.max(bL, v('pAL', bL)); out.bLast = out.pAon ? out.pAL : bL;
   if (st.tipo === 'comp') scMis(st, out);
   if (st.tipo === 'chiocciola') { if (num(st.H) > 0) out.a = num(st.H) / n; out.p = out.ang * Math.PI / 180 / (n - 1) * chPasso(out.D); }
-  if (st.tipo === 'lift') Object.assign(out, {ax:v('ax', 1.5), ay:v('ay', 1.5), as:v('as', 0.20), pw:v('pw', 0.80)});
+  // cabina cx × cy e porta a pd dallo spigolo sinistro: vuote = cabina a riempire il vano, porta al centro. Vano non misurato = presunto (pres), mai più stretto della cabina
+  if (st.tipo === 'lift') { const cx = v('cx', 0), cy = v('cy', 0); Object.assign(out, {cx, cy, pd:v('pd', 0), due:!!st.due, ax:v('ax', Math.max(1.5, cx + 0.3)), ay:v('ay', Math.max(1.5, cy + 0.3)), as:v('as', 0.20), pw:v('pw', 0.80), pres:!(num(st.ax) > 0 && num(st.ay) > 0)}); }
   if (st.tipo === 'asc') {   // attorno all'ascensore: rampe (2, 3 o 4), alzate per rampa (scritte o divise in parti uguali), vano dell'ascensore
     const nr = [2, 3, 4].includes(+st.nr) ? +st.nr : 3, li = String(st.na || '').split(/[^0-9]+/).filter(Boolean).map(Number).filter(x => x > 0);
     let ms; if (li.length === nr) { ms = li; out.n = li.reduce((t, x) => t + x, 0); } else { const q = Math.floor(n / nr), r = n % nr; ms = Array.from({length:nr}, (_, i) => Math.max(1, q + (i < r ? 1 : 0))); out.n = ms.reduce((t, x) => t + x, 0); }
@@ -1839,20 +1840,26 @@ function stP(st) {
   return out;
 }
 // valori proposti (scritti in grigio) per larghezze e pianerottoli lasciati vuoti
-function stPh(st) { const P = stP(st), B = P.B, bL = B[P.nRm - 1], o = {b2:f2(B[0]), b3:f2(B[0]), b4:f2(B[0]), pP:f2(B[0]), pPL:f2(B[0]), pA:f2(bL), pAL:f2(bL)};
+function stPh(st) { if (st.tipo === 'lift') { const P = stP(st), F = liftForma(P); return {ax:f2(P.ax), ay:f2(P.ay), as:f2(P.as), pw:f2(P.pw), cx:f2(F.cw), cy:f2(F.cd), pd:f2(F.g0)}; }
+  const P = stP(st), B = P.B, bL = B[P.nRm - 1], o = {b2:f2(B[0]), b3:f2(B[0]), b4:f2(B[0]), pP:f2(B[0]), pPL:f2(B[0]), pA:f2(bL), pAL:f2(bL)};
   if (st.tipo === 'L') Object.assign(o, {pian:f2(B[1]), pianL:f2(B[0])});
   if (st.tipo === 'U') Object.assign(o, {pian:f2(Math.max(B[0], B[1])), pianL:f2(B[0] + P.g + B[1])});
   if (st.tipo === 'asc') o.pian = f2(Math.max(B[0], B[1]));
   return o; }
 // blocco dell'ascensore (pareti del vano con il vano porta, cabina con la croce, porta di piano scorrevole) nel riquadro x0,y0 – x0+Wx,y0+Wy;
 // side = lato della porta (giu, su, sx, dx); M(u, v): u lungo il lato della porta, v verso l'interno
-function liftShape(x0, y0, Wx, Wy, t, side, pw) {
-  const along = side === 'sx' || side === 'dx' ? Wy : Wx, deep = side === 'sx' || side === 'dx' ? Wx : Wy;
-  const M = (u, v) => side === 'su' ? [x0 + Wx - u, y0 + Wy - v] : side === 'sx' ? [x0 + v, y0 + Wy - u] : side === 'dx' ? [x0 + Wx - v, y0 + u] : [x0 + u, y0 + v];
-  const w = Math.min(pw, along - 2 * t - 0.10), g0 = (along - w) / 2, g1 = g0 + w;
-  const walls = [[g1, 0], [along, 0], [along, deep], [0, deep], [0, 0], [g0, 0], [g0, t], [t, t], [t, deep - t], [along - t, deep - t], [along - t, t], [g1, t]].map(q => M(q[0], q[1]));
-  const c = 0.05, cab = [[t + c, t + 0.03], [along - t - c, t + 0.03], [along - t - c, deep - t - c], [t + c, deep - t - c]].map(q => M(q[0], q[1]));
-  return {walls, cab, cross:[[cab[0], cab[2]], [cab[1], cab[3]]], door:[[M(g0, t * 0.35), M(g0 + w * 0.55, t * 0.35)], [M(g1 - w * 0.55, t * 0.65), M(g1, t * 0.65)]], area:Wx * Wy}; }
+const liftForma = P => liftShape(0, 0, P.ax + 2 * P.as, P.ay + 2 * P.as, P.as, 'giu', P);
+function liftShape(x0, y0, Wx, Wy, t, side, P) {
+  const along = side === 'sx' || side === 'dx' ? Wy : Wx, deep = side === 'sx' || side === 'dx' ? Wx : Wy, stretto = (v, a, b) => Math.max(a, Math.min(b, v));
+  const M = (u, v) => side === 'su' ? [x0 + Wx - u, y0 + Wy - v] : side === 'sx' ? [x0 + v, y0 + Wy - u] : side === 'dx' ? [x0 + Wx - v, y0 + u] : [x0 + u, y0 + v], MM = L => L.map(q => M(q[0], q[1])), due = P.due;
+  const c = 0.05, w = Math.min(P.pw, along - 2 * t - 2 * c), g0 = P.pd ? stretto(P.pd, t + c, along - t - c - w) : (along - w) / 2, g1 = g0 + w;
+  // walls: un poligono, o due se si passa da parte a parte
+  const walls = due ? [[[g0, 0], [0, 0], [0, deep], [g0, deep], [g0, deep - t], [t, deep - t], [t, t], [g0, t]], [[g1, 0], [along, 0], [along, deep], [g1, deep], [g1, deep - t], [along - t, deep - t], [along - t, t], [g1, t]]].map(MM)
+    : [MM([[g1, 0], [along, 0], [along, deep], [0, deep], [0, 0], [g0, 0], [g0, t], [t, t], [t, deep - t], [along - t, deep - t], [along - t, t], [g1, t]])];
+  const mw = along - 2 * t - 2 * c, md = deep - 2 * t - (due ? 0.06 : 0.08), cw = Math.min(P.cx || mw, mw), cd = Math.min(P.cy || md, md);   // la cabina sta davanti alla porta, non per forza in mezzo al vano
+  const u0 = stretto(stretto((along - cw) / 2, g1 - cw, Math.max(g0, g1 - cw)), t + c, along - t - c - cw), v0 = due ? (deep - cd) / 2 : t + 0.03, cab = MM([[u0, v0], [u0 + cw, v0], [u0 + cw, v0 + cd], [u0, v0 + cd]]);
+  const ante = f => [[M(g0, f(t * 0.35)), M(g0 + w * 0.55, f(t * 0.35))], [M(g1 - w * 0.55, f(t * 0.65)), M(g1, f(t * 0.65))]], lati = due ? [v => v, v => deep - v] : [v => v];
+  return {walls, cab, cross:[[cab[0], cab[2]], [cab[1], cab[3]]], door:lati.flatMap(ante), porte:lati.map(f => [M(g0, f(0)), M(g1, f(0))]), area:Wx * Wy, cw, cd, g0, pres:!!P.pres, piccolo:P.cx > mw + 0.005 || P.cy > md + 0.005}; }
 function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove far cadere l'origine della scala, per tenere allineati i due tratti di un piano intermedio
   const P = stP(st), {n, n1, n2, b, p} = P, segs = [], nums = [], zig = [], out0 = {el:[]}, tr = [];   // tr: un poligono per ogni gradino e pianerottolo, per la sezione
   // gradini ritoccati a mano (st.ed[k] = [ax, ay, bx, by] nel disegno della scala prima di specchio, rotazione e posizione); la chiocciola no
@@ -1914,7 +1921,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
     arrow = [[b1 / 2, 0], [b1 / 2, L1 + Pn / 2], [b1 + g + b2 / 2, L1 + Pn / 2], [b1 + g + b2 / 2, L1 - (n2 - 1) * p]];
     area = W * (L1 + Pn) + b2 * Math.max(0, (n2 - 1) * p - L1);
   } else if (st.tipo === 'lift') {   // ascensore da solo: blocco con la porta in basso (si gira con «Ruota 90°»)
-    const Wx = P.ax + 2 * P.as, Wy = P.ay + 2 * P.as; out0.lift = liftShape(0, 0, Wx, Wy, P.as, 'giu', P.pw);
+    const Wx = P.ax + 2 * P.as, Wy = P.ay + 2 * P.as; out0.lift = liftForma(P);
     [[0, 0], [Wx, Wy]].forEach(q => { segs.push({a:q, b:q, h:0, dash:false, ghost:true}); bbPts.push(q); }); arrow = []; area = 0;
   } else if (st.tipo === 'asc') {
     // pozzo dell'ascensore al centro, rampe attorno: 1 a sinistra (sale verso l'alto), 2 in alto, 3 a destra, 4 in basso; pianerottoli negli angoli.
@@ -1932,7 +1939,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
       const bw = P.B[i]; ramp(O, S.u, S.v, m, k0, bw); k0 += m; arrow.push(at(0, bw / 2), at(L, bw / 2));
       if (i < seq.length - 1) { if (nr === 2) arrow.push(corner[0], corner[1]); else arrow.push(corner[si]); } });
     const ps = P.ps, sideOf = {ing:'giu', fondo:'su', r1:'sx', rU:nr === 4 ? 'giu' : 'dx'}[ps];
-    out0.lift = liftShape(wL, y0, Wx, Wy, P.as, sideOf, P.pw);
+    out0.lift = liftShape(wL, y0, Wx, Wy, P.as, sideOf, {pw:P.pw});
     // ingombro: tutto il riquadro (anche i pianerottoli e il pozzo), perché la scala si accosti ai muri del vano
     [[0, 0], [X1 + wR, top + wT]].forEach(q => { segs.push({a:q, b:q, h:0, dash:false, ghost:true}); bbPts.push(q); });
     area = (X1 + wR) * (top + wT) - Wx * Wy;
@@ -2000,7 +2007,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
   out.arr = st.tipo === 'chiocciola' || !arrL ? null : {a:T(arrL.a), b:T(arrL.b), u:T0(arrL.u)};
   out.zc = out.zig.length ? out.zig[0][2] : null;
   out.segs = out.segs.filter((sg, i) => !segs[i].ghost);   // i punti d'ingombro non si disegnano
-  if (out0.lift) { const L0 = out0.lift; out.lift = {walls:L0.walls.map(T), cab:L0.cab.map(T), cross:L0.cross.map(z => z.map(T)), door:L0.door.map(z => z.map(T)), area:L0.area}; }
+  if (out0.lift) { const L0 = out0.lift; out.lift = {walls:L0.walls.map(z => z.map(T)), cab:L0.cab.map(T), cross:L0.cross.map(z => z.map(T)), door:L0.door.map(z => z.map(T)), porte:L0.porte.map(z => z.map(T)), area:L0.area, pres:L0.pres}; }
   out.fit = out0.fit || []; out.bb0 = bb; if (['comp', 'L', 'U', 'chiocciola'].includes(st.tipo)) { if (out0.palo) out.palo = out0.palo.map(T); out.tr = tr.map(t => Object.assign({}, t, {poly:t.poly.map(T)})); out.el = out0.el; }
   out.ris = ris.map(r => ({k:r.k, j:r.j, a:T(r.A), b:T(r.B), la:r.A, lb:r.B, u:r.u, uw:T0(r.u), ed:r.ed})); out.inv = inv;
   return out;
@@ -2118,7 +2125,7 @@ function scPannello(sc, el) { const P = stP(sc), pl = piano(), up = sc.dir !== '
 function newStair(tipo, cx, cy) {
   const st = {id:uid(), link:uid(), tipo, dir:'sale', rot:0, mano:'dx', x:0, y:0, b:'0,90', n:'16', a:'0,18', p:'0,27', n1:'8', pian:'', g:'0,10', D:'1,60', ang:'360', comune:false};
   if (tipo === 'asc') Object.assign(st, {b:'1,00', n:'18', nr:'3', na:'', ax:'1,50', ay:'1,50', as:'0,20', pw:'0,80', ps:'ing'});
-  if (tipo === 'lift') Object.assign(st, {ax:'1,50', ay:'1,50', as:'0,20', pw:'0,80'});
+  if (tipo === 'lift') Object.assign(st, {as:'0,20', pw:'0,80'});   // vano vuoto: presunto finché non lo si misura
   const bb = stairPrims(st).bbox; st.x = r4(cx - (bb[2] - bb[0]) / 2); st.y = r4(cy - (bb[3] - bb[1]) / 2); return st;
 }
 /* ---- pilastri: pl.pil = [{id, f:'r' rettangolare | 't' tondo, a, b (lati in x e y), d (diametro), x, y (angolo in basso a sinistra), anc}].
@@ -2216,7 +2223,7 @@ function stCheck(st) {
   return {P, b, bl, okBl:bl >= 62 - 1e-9 && bl <= 64 + 1e-9, okP:P.p >= pMin - 1e-9, okB:b >= bMin - 1e-9, pMin, bMin, dz:P.n * P.a};
 }
 function stInfo(st) {
-  if (st.tipo === 'lift') { const P = stP(st); return `Vano esterno <b>${f2(P.ax + 2 * P.as)} × ${f2(P.ay + 2 * P.as)} m</b> · interno ${f2(P.ax)} × ${f2(P.ay)} m`; }
+  if (st.tipo === 'lift') { const P = stP(st); return `Vano esterno <b>${f2(P.ax + 2 * P.as)} × ${f2(P.ay + 2 * P.as)} m</b> · interno ${f2(P.ax)} × ${f2(P.ay)} m${liftForma(P).piccolo ? '<br><span class="b r">no</span> La cabina non entra nel vano: controlla le misure.' : ''}${P.pres ? '<br><b>Vano presunto</b>: da verificare. In pianta il contorno è tratteggiato finché non scrivi larghezza e profondità.' : ''}`; }
   const c = stCheck(st), k = stairPrims(st).kc, ok = v => v ? '<span class="b g">ok</span>' : '<span class="b r">no</span>';
   const fit = (stairPrims(st).fit || []).map(f => `<span class="b r">no</span> Rampa ${f.i}: ${f.m} alzate = ${f2(f.L)} m di pedate, il lato del vano ascensore è ${f2(f.side)} m. Controlla alzate per rampa, pedata o misure del vano.<br>`).join('');
   const edw = edChecks(st).map(t => `<span class="b r">no</span> ${t}<br>`).join('');
@@ -2267,7 +2274,7 @@ function stairSvg(st, sel, ghost) {
   let h = '';
   if (sel) h += `<rect x="${X(P.bbox[0]) - 4}" y="${Y(P.bbox[3]) - 4}" width="${(P.bbox[2] - P.bbox[0]) * ui.view.s + 8}" height="${(P.bbox[3] - P.bbox[1]) * ui.view.s + 8}" fill="var(--accbg)" stroke="var(--acc)" stroke-width="1.5" rx="4"/>`;
   if (P.lift) { const Q = pts => pts.map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' '), F = P.lift;   // ascensore: pareti del vano (come un muro), cabina con la croce, porta di piano
-    h += `<polygon points="${Q(F.walls)}" fill="var(--wall)" stroke="${ghost ? c : 'var(--wP)'}" stroke-width="1.6" stroke-linejoin="miter"/>`;
+    h += F.walls.map(z => `<polygon points="${Q(z)}" fill="var(--wall)" stroke="${ghost ? c : F.pres ? 'var(--todo)' : 'var(--wP)'}" stroke-width="1.6" ${F.pres ? 'stroke-dasharray="7 5"' : ''} stroke-linejoin="miter"/>`).join('');
     h += `<polygon points="${Q(F.cab)}" fill="none" stroke="${c}" stroke-width="1.2"/>` + F.cross.concat(F.door).map(z => `<line ${L(z[0], z[1])} stroke="${c}" stroke-width="1"/>`).join(''); }
   h += P.segs.map(s => `<line ${L(s.a, s.b)} stroke="${c}" stroke-width="1.4" ${s.dash ? 'stroke-dasharray="5 4"' : ''}/>`).join('');
   h += P.zig.map(z => `<polyline points="${z.map(q => X(q[0]) + ',' + Y(q[1])).join(' ')}" fill="none" stroke="${c}" stroke-width="1.4"/>`).join('');
@@ -2703,7 +2710,7 @@ function genScript(pl) {
     const dashes = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], o = []; for (let s0 = 0; s0 < L - 1e-6; s0 += 0.16) { const s1 = Math.min(L, s0 + 0.10); o.push([[a[0] + u[0] * s0, a[1] + u[1] * s0], [a[0] + u[0] * s1, a[1] + u[1] * s1]]); } return o; };
     w('; ---- scale (layer dei tramezzi; oltre ' + H_TAGLIO.toFixed(2) + ' m dal pavimento tratteggiate)', 'CLAYER', LAY.I);
     sts.forEach(P => {
-      if (P.lift) { w('; ascensore: pareti del vano sul layer dei muri perimetrali (portanti), cabina con la croce e porta di piano sul layer delle scale', 'CLAYER', LAY.P, '_.PLINE', ...P.lift.walls.map(pt), '_C', 'CLAYER', LAY.I,
+      if (P.lift) { w('; ascensore: pareti del vano sul layer dei muri perimetrali (portanti), cabina con la croce e porta di piano sul layer delle scale', 'CLAYER', LAY.P, ...P.lift.walls.flatMap(z => ['_.PLINE', ...z.map(pt), '_C']), 'CLAYER', LAY.I,
         '_.PLINE', ...P.lift.cab.map(pt), '_C'); P.lift.cross.concat(P.lift.door).forEach(z => w('_.LINE', pt(z[0]), pt(z[1]), '')); }
       P.segs.forEach(sg => (sg.dash ? dashes(sg.a, sg.b) : [[sg.a, sg.b]]).forEach(([a, b]) => w('_.LINE', pt(a), pt(b), '')));
       P.zig.forEach(z => { w('_.PLINE'); z.forEach(q => w(pt(q))); w(''); });
@@ -4069,11 +4076,11 @@ function sezScale(c, plans) {
   const bboxCut = bb => bb[H ? 1 : 0] < pv && pv < bb[H ? 3 : 2] ? clip(bb[H ? 0 : 1], bb[H ? 2 : 3]) : null;
   (pl.stairs || []).forEach(st => {
     if (st.tipo === 'lift' || st.tipo === 'asc') { const P = stairPrims(st);
-      if (P.lift) { const pts = P.lift.walls, di = bey(Math.min(...pts.map(q => q[pe])), Math.max(...pts.map(q => q[pe]))), c0 = Math.max(Math.min(...pts.map(q => q[ax])), lo), c1 = Math.min(Math.max(...pts.map(q => q[ax])), hi);
+      if (P.lift) { const pts = P.lift.walls.flat(), di = bey(Math.min(...pts.map(q => q[pe])), Math.max(...pts.map(q => q[pe]))), c0 = Math.max(Math.min(...pts.map(q => q[ax])), lo), c1 = Math.min(Math.max(...pts.map(q => q[ax])), hi);
         if (di != null && c1 - c0 > 1e-6) { const t = [tOf(c0), tOf(c1)]; oltre.push({k:'w', di, t0:Math.min(...t), t1:Math.max(...t), w:false}); }
-          const d0 = pts[5], d1 = pts[0], vic = dd > 0 ? Math.min(...pts.map(q => q[pe])) : Math.max(...pts.map(q => q[pe]));   // porta di piano: si vede se è sul lato verso la linea di sezione
-          if (di != null && Math.abs(d0[pe] - vic) < 1e-6 && Math.abs(d0[ax] - d1[ax]) > 1e-6) { const g = [tOf(Math.max(Math.min(d0[ax], d1[ax]), lo)), tOf(Math.min(Math.max(d0[ax], d1[ax]), hi))]; if (Math.abs(g[1] - g[0]) > 1e-6) oltre.push({k:'o', di, t0:Math.min(...g), t1:Math.max(...g), z0:0, z1:2.10, tipo:'porta', p:false}); }
-        const iv = []; sezScan([P.lift.walls.concat([P.lift.walls[0]])], pv, ax, (a, b) => iv.push(clip(a, b)));
+          const vic = dd > 0 ? Math.min(...pts.map(q => q[pe])) : Math.max(...pts.map(q => q[pe]));   // porta di piano: si vede se è sul lato verso la linea di sezione
+          P.lift.porte.forEach(([d0, d1]) => { if (di != null && Math.abs(d0[pe] - vic) < 1e-6 && Math.abs(d0[ax] - d1[ax]) > 1e-6) { const g = [tOf(Math.max(Math.min(d0[ax], d1[ax]), lo)), tOf(Math.min(Math.max(d0[ax], d1[ax]), hi))]; if (Math.abs(g[1] - g[0]) > 1e-6) oltre.push({k:'o', di, t0:Math.min(...g), t1:Math.max(...g), z0:0, z1:2.10, tipo:'porta', p:false}); } });
+        const iv = []; sezScan(P.lift.walls.map(z => z.concat([z[0]])), pv, ax, (a, b) => iv.push(clip(a, b)));
         if (iv.length) { iv.forEach(x => pareti.push(x)); if (iv.length > 1) { const s = iv.slice().sort((a, b) => a[0] - b[0]); vuoti.push([s[0][1], s[s.length - 1][0]]); } } }
       if (st.tipo === 'lift') return; }
     const dir = st.dir || 'sale', flights = [];
@@ -4816,12 +4823,14 @@ function renderSide() {
       <div class="info">Distanza in orizzontale: <b>${dist('x')}</b><br>Distanza in verticale: <b>${dist('y')}</b></div>
       <p class="hint">Le distanze si scrivono in pianta toccando i pallini arancioni: vanno dalla faccia del muro al bordo del pilastro. Per direzione ne basta una. Se sposti il pilastro a dito, le distanze si tolgono. La parte di pilastro dentro un ambiente è tolta dai m².</p>`; renderMsgs(); return; }
   const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id);
-  if (sc && sc.tipo === 'lift') { const I = (f, lab) => inp(f, sc[f], lab, '', true, 'data-st'), P = stP(sc);
+  if (sc && sc.tipo === 'lift') { const PH = stPh(sc), I = (f, lab) => inp(f, sc[f] || '', lab, '', true, 'data-st').replace('<input ', `<input placeholder="${PH[f]}" `);
     el.innerHTML = `<div class="cardh">Ascensore <span class="sp"></span><button class="sm bad" id="bDelS">Elimina ascensore</button></div>
-      <div class="grid">${I('ax', 'Vano: larghezza interna (m)')}${I('ay', 'Vano: profondità interna (m)')}${I('as', 'Spessore pareti del vano (m)')}${I('pw', 'Porta (m)')}
+      <div class="grid">${I('cx', 'Cabina: larghezza (m)')}${I('cy', 'Cabina: profondità (m)')}${I('pw', 'Porta (m)')}${I('pd', 'Porta: distanza dallo spigolo sinistro (m)')}</div>
+      <label class="chk" style="margin:8px 0"><input type="checkbox" data-st="due" data-re ${sc.due ? 'checked' : ''}> Porta anche sul lato opposto, in questo piano</label>
+      <div class="grid">${I('ax', 'Vano: larghezza interna (m)')}${I('ay', 'Vano: profondità interna (m)')}${I('as', 'Spessore pareti del vano (m)')}
         <div style="align-self:end"><button id="bRotS">↻ Ruota 90°</button></div></div>
       <div class="info" id="sInfo">${stInfo(sc)}</div>
-      <div class="info">La porta di piano è al centro di un lato: per cambiare lato usa «Ruota 90°». Il vano si toglie dalla superficie calpestabile.</div>
+      <div class="info">In grigio i valori proposti: scrivi quelli misurati. Lo spigolo sinistro è quello esterno del vano, guardando la porta dal pianerottolo. Per cambiare lato alla porta usa «Ruota 90°». Il vano si toglie dalla superficie calpestabile.</div>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button id="bLinkS">Riporta al piano superiore</button><button id="bLinkAll">Riporta su tutti i piani sopra</button>
       <label class="chk"><input type="checkbox" id="cVano" ${ui.copyVano !== false ? 'checked' : ''}> anche i muri attorno</label></div>
       <p class="hint">Trascinalo con «Seleziona» per spostarlo: si accosta ai muri attorno. Le pareti del vano vanno nello script sul layer dei muri perimetrali; cabina, croce e porta sul layer dei tramezzi.</p>`;
@@ -4981,8 +4990,9 @@ function renderMsgs() {
   const m = x => `<div class="msg ${x.c}" ${x.w ? `data-selw="${x.w}"` : ''}>${esc(x.t)}</div>`;
   const list = [...G.errs.map(x => ({...x, c:'e'})), ...G.warns.map(x => ({...x, c:'w'}))];
   const cu = piano().cuore && piano().walls.length, av = cu ? Scrivi.avvisi() : '', pb = $('#bPamb');   // a schermo intero i Controlli sono chiusi: il segno rosso sul pulsante dice che c'è qualcosa
+  const asc = (piano().stairs || []).some(s => s.tipo === 'lift' && stP(s).pres) ? '<div class="mut">Ascensore: vano presunto, da verificare.</div>' : '';   // niente segno rosso: spesso il vano non si può misurare
   if (pb) pb.classList.toggle('segno', list.length > 0 || !!cu && Scrivi.daControllare(av));
-  if (cu) { el.innerHTML = '<div class="cardh">Controlli</div>' + av + list.map(m).join(''); return; }
+  if (cu) { el.innerHTML = '<div class="cardh">Controlli</div>' + av + list.map(m).join('') + asc; return; }
   el.innerHTML = `<div class="cardh">Controlli</div>` + (piano().walls.length ? (list.map(m).join('') || '<div class="msg o">Nessuna incongruenza evidente.</div>') : '<div class="mut">Ancora nessun muro.</div>');
 }
 function setW(w, path, v) { const ps = path.split('.'); if (ps[0] === 'ap') { const x = w.ap.find(y => y.id === ps[1]); if (x) { x[ps[2]] = v;
