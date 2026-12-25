@@ -88,6 +88,8 @@ body.sidoff #sidecol{display:none!important} body.sidoff .cols,body.full.sidoff 
 #appan .aphint{font-size:11.5px;color:var(--mut);padding:6px 6px 2px;line-height:1.3}
 @media(min-width:701px){body.full.hassel #appan{right:calc(min(380px,44vw) + 14px)}}
 #cv{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--cv)}
+/* testi non selezionabili: Chrome su Android aprirebbe la ricerca Google sulla parola toccata («Tocca per cercare») */
+body{-webkit-user-select:none;user-select:none} input,textarea,pre{-webkit-user-select:text;user-select:text}
 #svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none}
 #svg.gn{background:#f1f1f3;--ink:#111418;--mut:#5f6675;--line:#dde1e8;--acc:#1f5fbf;--accbg:#d6e4ff;--bad:#c0392b;--todo:#e8890c;--wall:#111418;--wP:#111418;--wI:#111418;--wR:#555d6b;--cv:#fff;--note:#c99a06;--notebg:#fff8d9;--inkc:#7c3aed}
 #cv:has(#svg.gn) #empty{color:#4a5160}
@@ -2866,7 +2868,7 @@ function updTools() {
   if (busy) document.querySelectorAll('[data-mode="select"],[data-mode="pan"],[data-mode="text"],[data-mode="ink"],[data-mode="gomma"],[data-mode="linea"],[data-mode="costr"],[data-mode="paral"],[data-mode="taglia"],[data-mode="estendi"]').forEach(b => b.classList.remove('on'));
   // pulsante del gruppo: mostra il comando scelto (o l'ultimo usato) ed è acceso se un suo comando è attivo
   document.querySelectorAll('.tg').forEach(g => { const m = g.querySelector('[data-fly]'), on = g.querySelector('.tfly .on');
-    ui.flyLast = ui.flyLast || {}; if (on && !on.dataset.pil) ui.flyLast[g.dataset.g] = on;
+    ui.flyLast = ui.flyLast || {}; if (on && !on.dataset.pil && g.dataset.g !== 'sel') ui.flyLast[g.dataset.g] = on;   // il pulsante Seleziona torna sempre a Seleziona, mai a Rettangolo o Sposta vista
     const show = on || ui.flyLast[g.dataset.g];
     if (!m.dataset.orig) m.dataset.orig = m.innerHTML;
     if (show && (g.dataset.g !== 'ap' || on)) { m.querySelector('svg').outerHTML = show.querySelector('svg').outerHTML; m.querySelector('span').textContent = show.querySelector('span').textContent; }

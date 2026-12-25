@@ -1,4 +1,4 @@
-// I cinque difetti ereditati, corretti il 25/12/2026: node prova-cinque.js refusi | vista | memoria | elenco (dalla shell Bash)
+// I cinque difetti ereditati, corretti il 25/12/2026: node prova-cinque.js refusi | vista | memoria | elenco | seleziona (dalla shell Bash)
 const apri = require('./aiuti-cdp.js'), prove = {};
 const inizio = async (x, lati = [[0, 0], [4, 0], [4, 3], [0, 3], [0, 0]]) => { await x.p.setViewportSize({width: 1165, height: 630}); await x.nuovo('0,30', '0,10'); await x.ev(() => { ui.view = {x: -1.5, y: -7.5, s: 55}; draw(); }); await x.muro(lati); await x.comando('[data-mode="select"]'); };
 const hb = (x, l) => x.ev(l => latoHb(Ponte.S.rooms[0].nome, l), l), mis = x => x.ev(() => piano().cuore.mis.map(m => m.v)), aperta = async x => await x.p.locator('#inl').count() > 0, scritta = x => x.ev(() => document.querySelector('#mvTxt').textContent);
@@ -37,5 +37,11 @@ prove.elenco = async x => { await inizio(x); await x.ev(() => { R.nome = 'Primo'
   await x.ev(() => localStorage.setItem(RK('guasto'), '{x')); x.esito(await nomi() === 'Primo,Secondo' && await x.ev(() => localStorage.getItem(RK('guasto'))) === '{x', 'uno illeggibile non blocca e non si cancella');
   await x.ev(() => arcDel('due')); x.esito(await nomi() === 'Primo', 'eliminato: non ricompare'); x.esito(await x.ev(() => !!localStorage.getItem('rilievo-r-oggi')), 'i rilievi dell’app di oggi non si toccano');
   await x.ev(() => { localStorage.setItem(AK, 'x'); }); await x.p.addInitScript(() => { StorageManager.prototype.persist = () => { window.chiesto = 1; return Promise.resolve(true); }; }); await x.p.reload(); await x.pausa(400); x.esito(await x.ev(() => document.querySelectorAll('.rcard[data-apri]').length) === 1, 'riaperta: il rilievo è nel menu'); if (await x.ev(() => !!navigator.storage)) x.esito(await x.ev(() => window.chiesto === 1), 'all’avvio chiede di non cancellare i dati'); await x.carica(); };
+
+// segnalato da Simone sul tablet: con «Seleziona» non si sceglieva niente e si apriva la ricerca Google sulla parola «rettangolo»
+prove.seleziona = async x => { await inizio(x); await x.comando('[data-tw="T"]'); await x.muro([[2, 0], [2, 3]]); await x.premi('[data-cat="finestre"]'); if (await x.ev(() => ui.place !== 'finestra')) await x.premi('#appan [data-ap="finestra"]'); await x.dito(...(await x.sch([[3, 3]]))[0]); await x.pausa(80);
+  for (const c of ['[data-win]', '[data-mode="pan"]', '[data-mode="select"]']) { await x.comando(c); await x.comando('[data-tw="P"]'); const t = await x.ev(() => document.querySelector('.tg[data-g="sel"] [data-fly]').innerText.trim()); await x.premi('.tg[data-g="sel"] [data-fly]'); const out = [];
+    for (const p of [[.6, 2.4], [0, 2.2], [2, 2.4], [3, 3]]) { await x.ev(() => { ui.sel = null; ui.view = {x: -1.5, y: -6, s: 55}; draw(); }); await x.dito(...(await x.sch([p]))[0]); out.push(await x.ev(() => ui.sel && ui.sel.k)); } x.esito(t === 'Seleziona' && out.join() === 'r,w,w,a', `dopo ${c} e Muri, il pulsante «${t}» sceglie stanza, muro, tramezzo, finestra: ${out}`); }
+  await x.ev(() => toast('Rettangolo')); await x.casella(await hb(x, 'S')); const s = await x.ev(() => ['#toast', '#side', '.tbar span', '#mvIn'].map(q => getComputedStyle(document.querySelector(q)).userSelect)); x.esito(s.join() === 'none,none,none,text', 'testi non selezionabili (niente ricerca Google), caselle sì: ' + s); };
 
 (async () => { const x = await apri(); try { await prove[process.argv[2]](x); } catch (e) { x.esito(false, 'interrotta: ' + e.message.slice(0, 400)); } await x.fine(); process.exit(); })();
