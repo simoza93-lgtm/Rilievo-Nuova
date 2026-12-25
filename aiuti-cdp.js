@@ -51,7 +51,7 @@ module.exports = async (file = 'index.html') => {
   x.carica = carica;
   // toccando la scheda o «Disegna da zero» si è già a schermo intero: lì #bFull è «Esci»
   x.pieno = async () => { if (!await ev(() => ui.full)) await x.premi('#bFull'); };
-  x.nuovo = async (P, T) => { await p.goto(url); await ev(() => localStorage.clear()); await p.reload(); await x.pausa(300); await carica(); await x.premi('#bNew'); await x.premi('button[data-pdis="0"]'); await ev(([P, T]) => { R.P = P; R.T = T; recompute(); }, [P, T]); await x.pieno(); await x.pausa(150); };
+  x.nuovo = async (P, T) => { await ev(() => { if (typeof R === 'object') R.unexp = false; }).catch(() => 0); await p.goto(url); await ev(() => localStorage.clear()); await p.reload(); await x.pausa(300); await carica(); await x.premi('#bNew'); await x.premi('button[data-pdis="0"]'); await ev(([P, T]) => { R.P = P; R.T = T; recompute(); }, [P, T]); await x.pieno(); await x.pausa(150); };
   x.ricarica = async () => { await ev(() => save(false)); await x.pausa(900); await p.reload(); await x.pausa(500); await carica(); await ev(() => vai('pianta')); await x.pausa(200); await x.pieno(); };
   x.fine = async () => { const f = await ev(() => furti); x.esito(!f.length, 'nessun comando scrive di nascosto sui muri ' + [...new Set(f)].slice(0, 3)); x.esito(!errs.length, 'nessun errore nella pagina ' + errs.slice(0, 2)); await b.close(); console.log(x.rosse ? x.rosse + ' PROVE ROTTE' : 'TUTTE OK'); process.exitCode = x.rosse ? 1 : 0; };
   return x;
