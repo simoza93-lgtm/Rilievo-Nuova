@@ -5002,7 +5002,16 @@ function nuovoRilievo() {
   R = n; pieno(false); ui.mode = 'draw'; ui.newType = 'P'; ui.undo = []; ui.redo = []; ui.fitted = false; ui.fotos = null; vai('nuovo'); ui.nuovo = {id:n.id, firma:firmaRil(R)};
   try { localStorage.setItem('rilievo2-corrente', n.id); } catch (e) {}
 }
-function duplicaRilievo() { if (!alSicuro()) return; const c = JSON.parse(JSON.stringify(R)); c.id = uid(); c.nome = (R.nome || 'Rilievo') + ' (copia)'; c.unexp = true; c.mod = new Date().toISOString(); c.demo = false; if (!arcPut(c)) return; indietro(); toast('Copia creata: «' + c.nome + '».'); }
+async function duplicaRilievo() {
+  if (!alSicuro()) return; const ril = R, c = JSON.parse(JSON.stringify(R)); c.id = uid(); c.nome = (R.nome || 'Rilievo') + ' (copia)'; c.unexp = true; c.mod = new Date().toISOString(); c.demo = false;
+  // prima le foto, poi il rilievo: se ci si ferma a metà nel menu non resta una copia senza foto. Gli sfondi restano in comune
+  let n = 0; velo('Copio le foto…');
+  try { for (const f of await fList(ril.id)) { await fPut(Object.assign({}, f, {id:uid(), ril:c.id})); n++; } }
+  catch (e) { await fDelRil(c.id); velo(null); alert('Copia non creata: non riesco a copiare le foto (' + (e && e.message || e) + ').\nPotrebbe essere finito lo spazio del tablet.'); return; }
+  velo(null); if (!arcPut(c)) { fDelRil(c.id); toast('Copia non creata: memoria del browser piena. Esporta e elimina i rilievi vecchi dal menu.'); return; }
+  if (tab === 'prj' && R === ril) indietro(); else if (tab === 'home') render();
+  toast('Copia creata: «' + c.nome + '», ' + (n ? n + ' foto.' : 'nessuna foto.'));
+}
 function eliminaRilievo() {
   if (!confirm('Eliminare definitivamente il rilievo «' + (R.nome || 'senza nome') + '»?' + (R.unexp ? '\n\nATTENZIONE: ha modifiche non esportate, andrebbero perse.' : ''))) return;
   clearTimeout(tSave); arcDel(R.id); pieno(false); const nx = arcIndex()[0]; R = (nx && arcGet(nx.id)) || vuoto(); ui.undo = []; ui.redo = []; ui.fitted = false; ui.fotos = null; indietro();
