@@ -9,7 +9,7 @@ const Scrivi = (() => {
   const NO = 'Non ancora disponibile nella versione nuova.';
   const nuovo = () => ({th: {P: P_() || .30, T: T_() || .10}, mis: [], nomi: [], walls: [], ap: [], par: []});
   const inizio = () => { pushUndo(); undemo(); return C.calcola(st_()); };
-  let q = null, dente = null, risega = null, tutto = false;   // q = domanda aperta {m, e, i, coda, cambiato}
+  let q = null, dente = null, risega = null, tutto = false, spiego = null;   // q = domanda aperta {m, e, i, coda, cambiato}
   // contorni di una stanza: il suo e quelli dei vani in mezzo; gli spigoli si contano di seguito (c)
   const giri = r => { let c0 = 0; return [{rm: r.rm, P: r.P, lati: r.lati, ok: true}, ...r.buchi.map((b, j) => ({rm: r.rm.buchi[j], P: b.P, lati: b.lati, ok: b.ok}))].map((g, f) => { const x = {...g, f, c0}; c0 += g.P.length; return x; }); };
   const punti = r => giri(r).flatMap(g => g.rm.cor.map((A, i) => ({A, P: g.P[i]}))), usa = (r, k) => giri(r).some(g => g.rm.sides.some(s => s.segs.includes(k)));
@@ -17,7 +17,7 @@ const Scrivi = (() => {
 
   /* ---- comandi non ancora collegati (elenco spiegato in DA COLLEGARE.md) ---- */
   const BLOCCHI = {'#bLinkS,#bLinkAll': 'Riporta la scala sugli altri piani',
-    '#bDxf,[data-pdxf]': 'Importa DXF', '[data-st="varco"],[data-varco]': 'Varco della scala', '#bAddAp,#bClrMis,[data-run],[data-faci],[data-fac],[data-q],[data-w="filo"],[data-w="dm"],[data-w="rient"],[data-w="rif"],[data-w="mis"]': 'Campi del vecchio pannello del muro'};
+    '[data-st="varco"],[data-varco]': 'Varco della scala', '#bAddAp,#bClrMis,[data-run],[data-faci],[data-fac],[data-q],[data-w="filo"],[data-w="dm"],[data-w="rient"],[data-w="rif"],[data-w="mis"]': 'Campi del vecchio pannello del muro'};
   const chiuso = Object.keys(BLOCCHI).join(','), libero = '#qpan,#bUndo,#bFit,#bZoom,#zpan,#bGrafica,#bRotL,#bRotR,#bRot0,#bFull,#bBack,.mpop,dialog';
   const ferma = e => { e.preventDefault(); e.stopImmediatePropagation(); };
   ['click', 'input', 'change'].forEach(t => document.addEventListener(t, e => { if (typeof R === 'undefined' || !R || !e.target.closest) return;
@@ -31,7 +31,7 @@ const Scrivi = (() => {
     const c = e.target.closest('[data-cu]'); if (c) { ferma(e); azione(c.dataset.cu); } }, true));
   const posaTutto = () => { panClose(); closeFly(); if (ui.guide) stopGuide(); ui.placeDim = false; ui.dimA = ui.dimHover = null; ui.place = null; ui.placeSc = false; ui.placeFoto = ui.placeNord = ui.winArm = false; ui.ghost = ui.scGhost = null; dente = null; };
   // cambiando piano, pagina o annullando: la misura della domanda è già salvata «in attesa», quindi vale come «Decido dopo»
-  const via = () => { q = dente = risega = null; ui.dente = false; pannello(); };
+  const via = () => { q = dente = risega = spiego = null; ui.dente = false; pannello(); };
 
   // una misura in attesa entra appena torna; una «da rimisurare» (rim: la tolse un dente) solo se le altre dicono già lo stesso numero
   const riprova = st => { for (let g = 0; g < 9; g++) { const S = C.calcola(st), v = m => C.val(S.M, S.u, m), m = st.mis.find(m => m.att && !m.persa && (m.rim ? Math.abs(v(m) - m.v) <= C.TOL && S.fis(() => v(m)) : C.valuta(S, m).ok)); if (!m) break; delete m.att; delete m.rim; } return raddrizza(st); };
@@ -63,6 +63,28 @@ const Scrivi = (() => {
     // un vano disegnato proprio sopra il nome: il nome resta alla stanza, non passa al vano
     const vecchi = S.rooms.map(r => r.nome); Z.rooms.forEach((r, i) => { if (vecchi.includes(r.nome)) return; const j = Z.rooms.findIndex(x => x !== r && vecchi.includes(x.nome) && r.buchi.some(b => C.dentro(x.c, b.P))); if (j >= 0) [st.nomi[i].n, st.nomi[j].n] = [st.nomi[j].n, st.nomi[i].n]; });
     riprova(st); update(true); }
+  // muri del DXF, già disposti dall'app: diventano lo schizzo del cuore, senza misure. I segnaposto tengono codici di muri e nodi (scale agganciate)
+  function daMuri(pl) { const T = topo(pl), st = pl.cuore = nuovo(), p = id => { const n = nd(pl, id); return [n.x, -n.y]; }; pl.cuo = [0, 0];
+    pl.walls.forEach((w, i) => { const a = p(w.a), b = p(w.b), I = T.info.get(w.id), su = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; w.cid = i + 1; st.walls.push({id: i + 1, a, b, t: w.tipo, o: isObl(w), ...(num(w.sp) > 0 ? {sp: num(w.sp)} : {})});
+      (w.ap || []).forEach(x => { x.cu = st.ap.length + 1; st.ap.push({id: x.cu, tipo: x.tipo === 'finestra' ? 'F' : 'O', w: num(x.l), lp: 1, s: 1, q: su((I.da + num(x.d) + num(x.l) / 2) / I.len)}); });
+      st.ap.push({id: st.ap.length + 1, seg: 'w:' + w.id, tipo: '-', w: 0, q: su(.37)}); });
+    // due muri di fila sfalsati (facciata a gradino, spessori diversi) nel DXF si toccano solo con il corpo: un pezzetto di muro li unisce, se no la stanza resta aperta
+    const W = st.walls.slice(), th = w => w.sp || st.th[w.t] || .05; W.forEach(w => ['a', 'b'].forEach(i => { if (W.some(v => v !== w && C.suSeg(w[i], v.a, v.b).d < .02)) return; const e = C.norm(w.a, w.b);
+      const x = W.filter(v => v !== w).flatMap(v => [v.a, v.b].map(p => { const d = C.sub(p, w[i]), av = C.dot(d, e); return {p, av, lat: Math.abs(d[0] * e[1] - d[1] * e[0]), s: (th(v) + th(w)) / 2}; })).filter(x => Math.abs(x.av) < .1 && x.lat < x.s).sort((x, y) => x.lat - y.lat)[0]; if (!x) return;
+      w[i] = piu(w[i], e, x.av); if (x.lat < .02) return; const c = W.find(v => [v.a, v.b].some(p => C.dist(p, x.p) < .02) && Math.abs(C.dot(C.norm(v.a, v.b), e)) < .1) || w;   // il tramezzo che arriva sul gradino lo prolunga
+      st.walls.push({id: st.walls.length + 1, a: w[i], b: x.p, t: c.t, o: w.o, j: 1, ...(c.sp ? {sp: c.sp} : {})}); }));
+    const S = C.calcola(st); C.riporta(S, S.u); }
+  // muri di un altro piano, stesso posto nell'edificio (dx, dy = differenza tra le due origini), senza misure né aperture. dst può non essere il piano aperto. Torna quanti ne ha messi
+  function copia(src, dst, ws, dx, dy) { const S = C.calcola(JSON.parse(JSON.stringify(src.cuore))), W = C.riporta(S, S.u).walls, st = dst.cuore, Z = C.calcola(st), c = dst.cuo = dst.cuo || [0, 0]; C.riporta(Z, Z.u);
+    const qui = st.walls.slice(), n0 = Math.max(0, ...qui.map(w => w.id || 0)), p = q => { const z = Ponte.A(src, q); return [z[0] + dx + c[0], -(z[1] + dy + c[1])]; };
+    const nuovi = ws.map(w => W[src.walls.indexOf(w)]).filter(Boolean).flatMap(({l, ...w}) => { const a = p(w.a), b = p(w.b), e = C.norm(a, b), L = C.dist(a, b);
+      // i tratti dove lì c'è già un muro (entro 10 cm) non si ripetono
+      const gia = qui.map(v => ({v, t: [v.a, v.b].map(q => C.dot(C.sub(q, a), e)).sort((x, y) => x - y)})).filter(({v}) => Math.abs(C.dot(C.norm(v.a, v.b), e)) > .99), coperto = t => gia.some(({v}) => C.suSeg(piu(a, e, t), v.a, v.b).d < .1);
+      const tagli = [0, L, ...gia.flatMap(g => g.t).filter(t => t > .1 && t < L - .1)].sort((x, y) => x - y), out = []; for (let i = 1; i < tagli.length; i++) { const [f, t] = [tagli[i - 1], tagli[i]]; if (t - f >= .05 && !coperto((f + t) / 2)) out.push({...w, a: piu(a, e, f), b: piu(a, e, t), id: n0 + w.id, pa: n0 + (w.pa || w.id)}); } return out; });
+    // un capo libero raggiunge il muro di questo piano, che può stare qualche centimetro più in là
+    nuovi.forEach(w => [['a', 'b'], ['b', 'a']].forEach(([i, j]) => { if (nuovi.some(z => z !== w && C.suSeg(w[i], z.a, z.b).d < .02) || qui.some(v => C.suSeg(w[i], v.a, v.b).d < .02)) return;
+      const x = qui.map(v => incrocio(w[i], C.norm(w[j], w[i]), v)).filter((x, k) => x && C.suSeg(x, qui[k].a, qui[k].b).d < .02).sort((x, y) => C.dist(x, w[i]) - C.dist(y, w[i]))[0]; if (x && C.dist(x, w[i]) < .3) w[i] = x; }));
+    if (nuovi.length) { st.walls.push(...nuovi); const X = C.calcola(st); C.riporta(X, X.u); riprova(st); } return nuovi.length; }
   // chi chiama ha già fatto pushUndo. rec = la stanza eliminata: il suo nome non passa alla vicina. Torna quante porte e finestre se ne sono andate
   function togliMuri(ws, rec) { const pl = piano(), st = pl.cuore, n = Ponte.veri(st).length; ws.map(w => pl.walls.indexOf(w)).filter(k => k >= 0).sort((a, b) => b - a).forEach(k => { C.togliMuro(C.calcola(st), k); if (rec) st.nomi = st.nomi.filter(z => z.n !== rec.cn); });
     riprova(st); return n - Ponte.veri(st).length; }
@@ -95,9 +117,9 @@ const Scrivi = (() => {
   function storta(m) { const S = inizio(), r = S.rooms.find(r => r.nome === m.st), n = r ? fuoriSquadra(S, r) : 0; if (!n) { ui.undo.pop(); return toast('Nessun muro da rendere obliquo in questa stanza.'); }
     riprova(S.st); update(true); toast(`Stanza fuori squadra: ${n === 1 ? '1 muro ora è obliquo' : n + ' muri ora sono obliqui'}, ${dritti(S.M, r).length > 1 ? 'gli altri restano dritti' : 'il più lungo resta dritto'} come riferimento.` + (m.att ? ` La diagonale ${f2(m.v)} non torna ancora con le altre misure: guarda i Controlli.` : '')); }
   // «Sistema inclinando un muro»: i due capi del muro intero
-  function capi(w) { const pl = piano(), {M} = C.calcola(copia()), k0 = pl.walls.indexOf(w), rs = interi(M, k0), altri = n => M.N[n].w.filter(k => !rs.includes(M.run[k])), L = [...new Set(rs.flatMap(r => [M.R[r].nodi[0], M.R[r].nodi[M.R[r].nodi.length - 1]]))].filter(n => !altri(n).some(k => muretto(M, M.run[k])));
+  function capi(w) { const pl = piano(), {M} = C.calcola(gemello()), k0 = pl.walls.indexOf(w), rs = interi(M, k0), altri = n => M.N[n].w.filter(k => !rs.includes(M.run[k])), L = [...new Set(rs.flatMap(r => [M.R[r].nodi[0], M.R[r].nodi[M.R[r].nodi.length - 1]]))].filter(n => !altri(n).some(k => muretto(M, M.run[k])));
     return L.slice(0, 2).map((n, i) => { const p = L[1 - i], at = altri(n); return {n, p, eid: pl.nodes[n].id, pid: pl.nodes[p].id, sH: !M.W[k0].H, why: !at.length ? 'l\'estremo è libero, non incontra un muro su cui scorrere' : at.some(k => M.W[k].o) ? 'in quello spigolo arriva un muro obliquo' : ''}; }); }
-  const copia = () => JSON.parse(JSON.stringify(st_()));
+  const gemello = () => JSON.parse(JSON.stringify(st_()));
   // il capo e scorre lungo il muro che incontra: le misure che arrivano al muro inclinato, tranne quelle al capo fermo, se ne vanno: decide la diagonale (st.mis[i]). La lunghezza del muro inclinato rientra dopo, se torna
   function inclina(st, w, e, i) { const S = C.calcola(st), {M} = S, dg = st.mis[i], rs = interi(M, piano().walls.indexOf(w)), mio = c => c.n !== e.p && [c.a, c.b].some(k => rs.includes(M.run[k])), vive = st.mis.filter(m => !m.persa && !m.diag), sua = m => rs.includes(M.run[m.k]);
     const via = vive.filter(m => !sua(m) && (mio(m.A) || mio(m.B))), sue = vive.filter(m => !m.att && sua(m)), ok = S.rooms.map(r => r.ok), persa = st.mis.filter(m => m.persa).length;
@@ -105,7 +127,7 @@ const Scrivi = (() => {
     obliqui(S, rs); st.mis = st.mis.filter(m => !via.includes(m)); sue.forEach(m => { m.att = true; }); dg.att = true; if (C.valuta(C.calcola(st), dg).ok) delete dg.att; const Z = riprova(st), lato = m => { const n = [m.A, m.B].map(c => C.nome(Z.M, c)); return Z.rooms.flatMap(giri).flatMap(g => g.lati).find(l => [l.m.A, l.m.B].every(c => n.includes(C.nome(Z.M, c)))); };
     return {did: 'cd' + st.mis.indexOf(dg), mv: C.dist(lungo(Z), d0), ok: !dg.att && Z.buone.every(m => Math.abs(m.res) <= C.TOL) && Z.rooms.length === ok.length && st.mis.filter(m => m.persa).length === persa, dup: [],
       ch: via.map(m => { const l = lato(m); return {k: 'r', nm: m.st || 'Quota', v: f2(m.v), nv: l && l.det ? C.val(Z.M, Z.u, l.m) : null}; }), nw: [...sue.filter(m => m.att).map(m => `la lunghezza ${f2(m.v)} del muro non torna più: resta da decidere`), ...Z.rooms.filter((r, j) => ok[j] && !r.ok).map(r => `${r.nome}: ${(n => n ? quanti(n) : 'manca una diagonale')(r.lati.filter(l => !l.det).length)}`)]}; }
-  const prove = (w, did) => capi(w).map(e => e.why ? e : Object.assign(e, inclina(copia(), w, e, +did.slice(2))));
+  const prove = (w, did) => capi(w).map(e => e.why ? e : Object.assign(e, inclina(gemello(), w, e, +did.slice(2))));
 
   /* ---- porte e finestre ---- */
   const nomeAp = id => { const a = piano().walls.flatMap(w => w.ap || []).find(a => a.cu === id); return a ? apLab(a.tipo, a) : 'Apertura'; };
@@ -192,9 +214,14 @@ const Scrivi = (() => {
     if (k === 'incl') { const did = 'cd' + st.mis.indexOf(m); via(); stopGuide(); ui.mode = 'select'; ui.sel = {k: 'q', id: did}; ui.incl = {did}; updTools(); draw(); renderSide(); const r = Ponte.S.rooms.find(r => r.nome === m.st); if (r) inVista(r.P, '#side'); return toast('Tocca in pianta il muro da inclinare.'); }
     if (k === 'dopo') { q.cambiato = true; if (ui.guide) ui.guide.skip.add(ui.guide.cur); return avanti(); }
     q.i = +k; pannello(); draw(); inVista([q.e.cand[q.i].p]); }
-  function pannello() { let d = $('#qpan'); const su = q || dente || ui.dente; if (!su) { if (d) d.remove(); return; } if (!d) { d = document.createElement('div'); d.id = 'qpan'; document.body.appendChild(d); }
+  // perché mancano i m² di una stanza ('' = tutto il piano: i Controlli, che a schermo intero sono chiusi). null chiude
+  function spiega(n) { spiego = n; pannello(); }
+  function testoSpiega() { const r = spiego && S_().rooms.find(r => r.nome === spiego), x = r && voci().find(v => v.hb.r === r.nome && 'lg'.includes(v.hb.t));
+    return r ? `<h2>${esc(r.nome)}: m² non ancora sicuri</h2><p>Motivo: ${motivo(r)}.</p>${avvisi(r.nome)}${x ? `<button class="pri" data-cu="hb:${encodeURIComponent(JSON.stringify(x.hb))}">${x.hb.t === 'g' ? 'Misura la diagonale' : 'Misura il lato'}</button>` : ''}<button data-cu="stanza:">Nome e dati della stanza</button>` : '<h2>Controlli</h2>' + avvisi(); }
+  function pannello() { let d = $('#qpan'); if (spiego && !aperte().some(r => r.nome === spiego)) spiego = null; const su = q || dente || ui.dente || spiego !== null; if (!su) { if (d) d.remove(); return; } if (!d) { d = document.createElement('div'); d.id = 'qpan'; document.body.appendChild(d); }
     const b = (k, t, c = '') => `<button data-cu="q:${k}" class="${c}">${t}</button>`, giu = b('torna', q ? 'Torna alla domanda' : 'Lascia stare');
     if (dente && dente.frecce) d.innerHTML = '<h2>Quale parte si sposta?</h2><p>Tocca la freccia dalla parte del muro che si sposta, nel verso giusto. Poi scrivi quanto è profondo.</p>' + giu;
+    else if (spiego !== null && !q && !dente && !ui.dente) d.innerHTML = testoSpiega() + '<button data-cu="chiudi:">Chiudi</button>';
     else if (dente || !q) d.innerHTML = '<h2>Dove comincia il dente?</h2><p>Tocca il punto sul muro.</p>' + giu;
     else { const {m, e} = q, x = q.i === null ? null : e.cand[q.i], perche = e.tipo === 'dubbio' ? `Nel disegno era circa <b>${f2(e.prev)}</b>: è molto diverso.` : e.accavalla ? 'Con questa misura due stanze si accavallerebbero.' : `Dalle altre misure risultava <b>${f2(e.prev)}</b>: ${f2(Math.abs(m.v - e.prev))} di differenza.`;
       d.innerHTML = `<h2>${esc(m.st || (m.q ? 'Quota' : 'Misura'))}: hai scritto ${f2(m.v)}</h2><p>${perche}</p>${e.tipo === 'dubbio' ? b('giusta', 'È giusta, il disegno era impreciso', 'pri') : ''}
@@ -258,7 +285,7 @@ const Scrivi = (() => {
   const daFare = (S, r, g) => { const n = g.P.length, L = []; for (let a = 0; a < n; a++) for (let b = a + 2; b < n; b++) if (a || b < n - 1) L.push({a, b, d: C.dist(g.P[a], g.P[b])}); L.sort((x, y) => y.d - x.d);
     // può essere già fissata dalle stanze vicine: la stanza però si chiude solo con misure sue
     const n2 = c => C.nome(S.M, g.rm.cor[c]), presa = x => S.st.mis.some(m => m.diag && !m.persa && [m.A, m.B].map(c => C.nome(S.M, c)).sort().join() === [n2(x.a), n2(x.b)].sort().join());
-    return L.find(x => !S.fis(() => C.val(S.M, S.u, {diag: true, A: g.rm.cor[x.a], B: g.rm.cor[x.b]}))) || (!g.f && r.buchi.every(b => b.ok) && r.lati.every(l => C.dist(l.P, l.Q) > .02) && !S.st.mis.some(m => m.persa && m.st === r.nome) ? L.find(x => !presa(x)) : undefined); };
+    return L.find(x => !S.fis(() => C.val(S.M, S.u, {diag: true, A: g.rm.cor[x.a], B: g.rm.cor[x.b]}))) || (!g.f && r.buchi.every(b => b.ok) && r.lati.every(l => C.dist(l.P, l.Q) > .02) ? L.find(x => !presa(x)) : undefined); };
   function voci() { const S = S_(); if (!S) return []; if (S.voci) return S.voci; const out = S.voci = [];
     const it = (r, seg, hb, ord) => { const m = Ponte.A(piano(), medio(...seg)); hb.kind = 'c'; hb.r = r.nome; out.push({o: true, H: true, face: m[1], a: m[0], b: m[0], sg: 1, comp: rec(r)._c, st: 'x', val: NaN, hb, ord}); };
     S.rooms.filter(vale).forEach(r => giri(r).forEach(g => { let m = 0; g.lati.forEach((l, i) => { if (!l.det && !l.mis || l.mis && l.mis.rim) { m++; it(r, [l.P, l.Q], {t: 'l', f: g.f, i}, 0); } });
@@ -266,23 +293,29 @@ const Scrivi = (() => {
     catene(S).forEach(z => { if (vale(z.r) && (z.o ? z.o.lp : !z.par && !z.det)) it(z.r, [z.p, z.q], z.o ? {t: 'w', ap: z.o.id} : hbPezzo(z), 2); }); return out; }
   const hbPezzo = z => ({kind: 'c', t: 'p', r: z.r.nome, a: z.a.ap ? {ap: z.a.ap} : {c: z.a.c}, b: z.b.ap ? {ap: z.b.ap} : {c: z.b.c}, seg: [z.p, z.q]});
   const quanti = n => n === 1 ? 'manca 1 lato' : 'mancano ' + n + ' lati';
-  const motivo = r => { const n = r.lati.filter(l => !l.det).length, B = r.buchi.filter(b => !b.ok), k = B.reduce((s, b) => s + b.lati.filter(l => !l.det).length, 0); return !r.torna ? 'le sue misure non tornano tra loro' : inAttesa(r) ? 'ha una misura in attesa' : n ? quanti(n) : B.length ? 'manca il contorno del vano in mezzo' + (k ? ' (' + quanti(k) + ')' : '') : 'manca una diagonale o c’è una misura da rifare'; };
+  const motivo = r => { const n = r.lati.filter(l => !l.det).length, B = r.buchi.filter(b => !b.ok), k = B.reduce((s, b) => s + b.lati.filter(l => !l.det).length, 0); return inAttesa(r) ? 'ha una misura in attesa' : !r.torna ? 'le sue misure non tornano tra loro' : n ? quanti(n) : B.length ? 'manca il contorno del vano in mezzo' + (k ? ' (' + quanti(k) + ')' : '') : voci().some(v => v.hb.r === r.nome && v.hb.t === 'g') ? 'manca una diagonale' : 'c’è una misura da rifare'; };
   const aperte = () => { const S = S_(); return S ? S.rooms.filter(r => vale(r) && !definitiva(r)) : []; };
   // misure che dopo un dente o un tramezzo non coincidono più con un lato intero: valgono ancora, quindi restano in vista
   const sparse = S => { const L = new Set(S.rooms.flatMap(giri).flatMap(g => g.lati.map(l => l.mis))); return S.st.mis.filter(m => !m.persa && !m.diag && !m.q && !L.has(m)); };
-  function avvisi() { const S = S_(); if (!S) return ''; const st = S.st, cat = catene(S), nm = r => r.ap ? nomeAp(r.ap).toLowerCase() : 'spigolo', w = t => `<div class="msg w">${t}</div>`, i = m => st.mis.indexOf(m), j = p => st.par.indexOf(p);
+  // solo = una stanza: soltanto ciò che le tiene fermi i m²
+  function avvisi(solo) { const S = S_(); if (!S) return ''; const st = S.st, mia = m => !solo || m.st === solo, cat = catene(S), nm = r => r.ap ? nomeAp(r.ap).toLowerCase() : 'spigolo', w = t => `<div class="msg w">${t}</div>`, i = m => st.mis.indexOf(m), j = p => st.par.indexOf(p);
     const riga = (t, az, c = 'e') => `<div class="msg ${c} curiga"><span>${t}</span>${az.map(([a, n]) => `<button class="sm" data-cu="${esc(a)}">${n}</button>`).join('')}</div>`, el = (t, L) => L.length ? `<h3>${t}</h3>` + L.join('') : '', M = m => `${esc(m.q ? 'Quota' : m.st || 'Misura')}: <b>${f2(m.v)}</b>`, togli = m => ['togliM:' + i(m), 'Togli'];
-    return el('Da rimisurare dopo il dente', rim().map(m => riga(M(m) + ', presa quando il muro era dritto', [togli(m)]))) + el('Misure in attesa', st.mis.filter(m => m.att && !m.rim && !m.persa).map(m => riga(M(m), [['decidi:' + i(m), 'Decidi'], togli(m)]))) + el('Misure senza più il loro muro', st.mis.filter(m => m.persa).map(m => riga(M(m), [togli(m)]))) + el('Misure su più lati (sommati)', sparse(S).filter(m => !m.att).map(m => riga(M(m), [togli(m)], 'o')))
+    const primi = el('Da rimisurare dopo il dente', rim().filter(mia).map(m => riga(M(m) + ', presa quando il muro era dritto', [togli(m)]))) + el('Misure in attesa', st.mis.filter(m => m.att && !m.rim && !m.persa && mia(m)).map(m => riga(M(m), [['decidi:' + i(m), 'Decidi'], togli(m)])))
+      + aZero(S).filter(z => !solo || z.r === solo).map(z => riga(`${esc(z.r)}: un dente è rimasto a zero. Scrivi la risega o rimisura la parte spostata.`, [['risega:' + z.f + ':' + z.i + ':' + z.r, 'Risega']])).join('')
+      + st.mis.filter(m => m.nt && mia(m)).map(m => riga(M(m) + ' non è rispettata nel disegno, da rimisurare', [togli(m)], 'w')).join('');
+    return primi + (solo ? '' : el('Misure senza più il loro muro', st.mis.filter(m => m.persa).map(m => riga(M(m), [togli(m)]))) + el('Misure su più lati (sommati)', sparse(S).filter(m => !m.att).map(m => riga(M(m), [togli(m)], 'o')))
       + el('Distanze da riprendere', [...orfane(S).map(p => [p, 'ora in mezzo c’è un muro']), ...st.par.filter(p => p.persa).map(p => [p, 'non trovo più lo spigolo'])].map(([p, t]) => riga(`<b>${f2(p.v)}</b> da ${nm(p.a)} a ${nm(p.b)}: ${t}`, [['togliP:' + j(p), 'Togli']])))
-      + aZero(S).map(z => riga(`${esc(z.r)}: un dente è rimasto a zero. Scrivi la risega o rimisura la parte spostata.`, [['risega:' + z.f + ':' + z.i + ':' + z.r, 'Risega']])).join('')
       + st.par.filter(p => p.nt).map(p => { const z = cat.find(z => z.par === p); return w(`${z ? esc(z.r.nome) + ': ' : ''}da ${nm(p.a)} a ${nm(p.b)} hai scritto ${f2(p.v)}, ma con il totale e le altre parziali risulta ${f2(p.ris)} (${f2(Math.abs(p.v - p.ris))} di differenza)`); }).join('')
       + (cat.some(z => !z.o && !z.lunga && z.v < -.02 && z.a.ap && z.b.ap) ? w('Due aperture si accavallano: controlla le distanze') : '') + Ponte.veri(st).filter(o => (C.apertura(S.M, S.u, o) || {fuori: true}).fuori).map(o => w(`${nomeAp(o.id)} da ${f2(o.w)}: esce dal suo muro, da rimettere`)).join('')
-      + st.mis.filter(m => m.nt).map(m => w(`${esc(m.st || '')}: ${f2(m.v)} non è rispettata nel disegno, da rimisurare`)).join('')
       + (G.dims || []).filter(x => x.d.nota && x.known && Math.abs(x.diff) > C.TOL).map(x => w(`Quota ${f2(x.meas)} (solo nota): nel disegno risulta ${f2(x.len)}`)).join('')
-      + (aperte().length ? '<h3>Da verificare</h3>' + aperte().map(r => `<div class="msg">${esc(r.nome)}: ${motivo(r)}</div>`).join('') : S.rooms.some(vale) ? '<div class="msg o">✓ Tutte le stanze tornano</div>' : ''); }
+      + (aperte().length ? '<h3>Da verificare</h3>' + aperte().map(r => `<div class="msg">${esc(r.nome)}: ${motivo(r)}</div>`).join('') : S.rooms.some(vale) ? '<div class="msg o">✓ Tutte le stanze tornano</div>' : '')); }
+  const daControllare = html => /class="msg( [ew]\b|")/.test(html);
   const fatto = () => { const r = piano().cuore ? aperte() : []; return r.length ? 'Lati finiti, ma resta da sistemare: ' + r.map(r => r.nome + ' (' + motivo(r) + ')').join(', ') + '. Guarda i Controlli.' : ''; };
   function azione(t) { const [k, x, ...y] = t.split(':'), st = st_();
     if (k === 'q') return rispondi(x);
+    if (k === 'chiudi') return spiega(null);
+    if (k === 'stanza') { const r = piano().rooms.find(r => r.cn === spiego); spiega(null); if (r) ui.sel = {k: 'r', id: r.id}; if (!ui.pamb) setPamb(true); draw(); return renderSide(); }
+    if (k === 'hb' || k === 'risega' || k === 'decidi') spiega(null);
     if (k === 'risega') return openInline({kind: 'c', t: 'l', r: y.slice(1).join(':'), f: +x, i: +y[0], ris: 1});
     if (k === 'hb') return openInline(JSON.parse(decodeURIComponent(x)));
     const m = st.mis[+x], p = st.par[+x], S = inizio(); tutto = visibile(); if (k === 'decidi') { delete m.rim; q = {coda: [m], cambiato: true}; return avanti(); }
@@ -339,5 +372,5 @@ const Scrivi = (() => {
       if (x) { const r = S.M.R[x.r ?? x.tg.r], ss = x.sp ? r.segs : r.segs.slice(x.tg.i, x.tg.i + (x.tg.mid ? 1 : 2)); ss.forEach(k => { h += linea(S.muri[k].a, S.muri[k].b, '#ff3d8b', Math.max(9, S.muri[k].th * ui.view.s * .6), 'opacity=".75" class="prop"'); }); if (!x.sp) { const m = S.muri[ss[0]]; h += punto(x.tg.mid ? medio(m.a, m.b) : S.M.W[ss[0]].a === r.nodi[x.tg.i + 1] ? m.a : m.b, '#ff3d8b', 13); } } }
     if (dente && dente.frecce) { dente.frecce.forEach(f => { const p = scr(f.p); h += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="27" fill="#d81b60"/><g transform="translate(${n1(p[0])} ${n1(p[1])}) rotate(${f.g})"><path d="M-12 0H11M3 -8L12 0L3 8" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`; }); h += punto(dente.p, '#d81b60', 7); }
     return h; }
-  return {BLOCCHI, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, togliMuri, togliStanza, gira, intero: w => { const pl = piano(), {M} = C.calcola(copia()); return interi(M, pl.walls.indexOf(w)).flatMap(r => M.R[r].segs.map(k => pl.walls[k].id)); }, capi, inclina, prove, posa, togliAp, chiave, info, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, get q() { return q; }, get dente() { return dente; }};
+  return {BLOCCHI, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, daMuri, copia, togliMuri, togliStanza, gira, intero: w => { const pl = piano(), {M} = C.calcola(gemello()); return interi(M, pl.walls.indexOf(w)).flatMap(r => M.R[r].segs.map(k => pl.walls[k].id)); }, capi, inclina, prove, posa, togliAp, chiave, info, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, spiega, daControllare, get spiego() { return spiego; }, get q() { return q; }, get dente() { return dente; }};
 })();

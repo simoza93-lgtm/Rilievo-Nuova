@@ -70,7 +70,7 @@ label.tb:has(input:checked){color:var(--acc);background:var(--accbg)}
 .sezv.scuro{--ink:#e7eaf1;--wP:#f1f3f8;--wall:#2f3542;--cv:#171a21;--mut:#99a1b2;background:#171a21}
 .sezmini svg{width:100%;height:100%;display:block}
 #bPamb{position:absolute;top:62px;right:8px;z-index:6;width:40px;height:40px;padding:0;border-radius:12px;background:var(--card);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.12);color:var(--mut,#888);display:flex;align-items:center;justify-content:center}
-#bPamb.on{color:var(--acc)} #bPamb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#bPamb.on{color:var(--acc)} #bPamb.segno::after{content:'';position:absolute;top:-5px;right:-5px;width:16px;height:16px;border-radius:50%;background:var(--bad);border:2px solid var(--card)} #bPamb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 @media(min-width:701px){body.full.hassel #bPamb{right:calc(min(380px,44vw) + 14px)}}
 body.sidoff #sidecol{display:none!important} body.sidoff .cols,body.full.sidoff .cols{grid-template-columns:minmax(0,1fr)}
 #vrot svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -207,6 +207,7 @@ body.full #sidecol .card{margin-bottom:8px}
 #inkcol button{width:48px;height:48px;padding:0;border:3px solid transparent;border-radius:50%;background:none;display:grid;place-items:center} #inkcol button.on{border-color:var(--acc)} #inkcol i{width:26px;height:26px;border-radius:50%;pointer-events:none}
 #qpan{position:fixed;right:10px;top:76px;z-index:55;width:min(340px,calc(100vw - 20px));max-height:calc(100vh - 90px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 36px rgba(0,0,0,.28);padding:14px 16px}
 #qpan h2{font-size:19px;margin:0 0 6px} #qpan p{margin:6px 0 10px} #qpan button{display:block;width:100%;min-height:50px;margin:8px 0 0;text-align:left;font-size:16px} #qpan button.pri{text-align:center;font-weight:700} #qpan button.su{outline:3px solid #ff3d8b}
+#qpan .curiga button{width:auto;margin:0}
 @media(max-width:700px){#qpan{top:auto;bottom:10px;left:10px;width:auto;max-height:48vh}}
 .curiga{display:flex;gap:8px;align-items:center} .curiga span{flex:1} .curiga button{min-height:44px;flex:0 0 auto} .cutasti{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center} .cutasti .mut{width:100%;font-size:13px} .cutasti button{min-height:44px}
 /* tastierino: colonna a destra (chi scrive con la destra non copre la pianta), la pianta accanto resta viva; in verticale sta sotto */
@@ -2047,6 +2048,7 @@ function vanoWalls(pl, st) {
 // copia i muri in un altro piano, nella stessa posizione, con tipo e spessore ma senza misure
 function copyWalls(src, dst, walls) {
   let n = 0; const o1 = orgOf(src), o0 = orgOf(dst), dx = o1[0] - o0[0], dy = o1[1] - o0[1];   // stessa posizione nell'edificio
+  if (src.cuore && dst.cuore) { const com = JSON.stringify([dst.cuore, dst.cuo]); try { return Scrivi.copia(src, dst, walls, dx, dy); } catch (e) { [dst.cuore, dst.cuo] = JSON.parse(com); throw e; } }
   walls.forEach(w => { const a = nd(src, w.a), b = nd(src, w.b); if (!a || !b) return;
     const before = new Set(dst.walls.map(x => x.id));
     addSegment(dst, {x:r4(a.x + dx), y:r4(a.y + dy)}, {x:r4(b.x + dx), y:r4(b.y + dy)}, w.tipo);
@@ -2679,9 +2681,10 @@ let tToast;
 function toast(t) { const el = $('#toast'); if (!el || ui.zitto) return; el.textContent = t; el.style.opacity = 1; clearTimeout(tToast); tToast = setTimeout(() => el.style.opacity = 0, 3500); }
 
 /* ================= ciclo di aggiornamento ================= */
+const ripulisci = pl => { undoDm(pl); fixCapGlue(pl); fixJuncGlue(pl); joinEnds(pl); cleanTiny(pl); trimStubs(pl); attachEnds(pl); fixJuncGlue(pl); mergeNearNodes(pl); trimStubs(pl); mergeCollinear(pl); migrate(pl); };
 function recompute() {
   const pl = piano(); if (pl.cuore) Ponte.sync(pl); else {
-  undoDm(pl); fixCapGlue(pl); fixJuncGlue(pl); joinEnds(pl); cleanTiny(pl); trimStubs(pl); attachEnds(pl); fixJuncGlue(pl); mergeNearNodes(pl); trimStubs(pl); mergeCollinear(pl); migrate(pl);
+  ripulisci(pl);
   // quali facce sono esterne si sa solo dopo il disegno: si ricalcola finché l'elenco non cambia più
   let ext = new Set(((G && G.runs) || []).filter(r => r.ext).map(r => r.key));
   const resnap = () => (pl.dims || []).forEach(d => { if (!d.dg) return; [d.a, d.b].forEach(e => { const n = e.n && pl.nodes.find(k => k.id === e.n); if (!n) return; const x = n.x + (e.dx || 0), y = n.y + (e.dy || 0);
@@ -3514,9 +3517,9 @@ function bindCanvas() {
       // tocco: con un angolo già fissato chiude la finestra; altrimenti seleziona l'elemento e, se non c'è niente, fissa il primo angolo
       // il secondo punto chiude la finestra se cade sul vuoto o dentro un ambiente; se cade su un muro, una scala, una nota… seleziona quello
       if (ui.winA) { if (Math.hypot(p[0] - ui.winA[0], p[1] - ui.winA[1]) <= 8) { ui.winA = null; winShow(null); return; }
-        const A = ui.winA; ui.winA = null; hit(p); if (!ui.sel || ui.sel.k === 'r') winSelect(A, p); else winShow(null); return; }
+        const A = ui.winA; ui.winA = null; if (hit(p)) return winShow(null); if (!ui.sel || ui.sel.k === 'r') winSelect(A, p); else winShow(null); return; }
       // il primo punto sul vuoto, o dentro un ambiente con mouse o penna (si vede il rettangolo che segue), fissa il primo angolo
-      hit(p); if (!ui.sel || (ui.sel.k === 'r' && w0.pt !== 'touch')) { ui.winA = p; winShow(p, [p[0] + 1, p[1] + 1]);
+      if (hit(p)) return; if (!ui.sel || (ui.sel.k === 'r' && w0.pt !== 'touch')) { ui.winA = p; winShow(p, [p[0] + 1, p[1] + 1]);
         if (!ui.sel) toast('Primo angolo della selezione: tocca l\'altro angolo (verso destra: solo ciò che sta tutto dentro; verso sinistra: anche ciò che tocca).'); }
       return; }
     if (inclTap) { const q = inclTap; inclTap = null; if (pan && !pan.moved) { pan = null; if (Scrivi.presa()) Scrivi.tocca(q); else if (ui.alli) alliPick(q); else inclPick(q); return; } }
@@ -4420,7 +4423,10 @@ function closedByShortWalls(pl, c) {
     else if (Math.min(I.b.y, y1) - Math.max(I.a.y, y0) > 0.02 && (Math.abs(I.a.x - x0) <= h || Math.abs(I.a.x - x1) <= h)) ws.push(I); });
   return ws.length >= 3 && ws.every(I => I.len <= 1.0);
 }
+// il tocco sul nome di una stanza senza m²: si spiega perché (dito largo: 36 px)
+function senzaMq(p) { if (!piano().cuore || !ui.labels) return null; const r = (piano().rooms || []).find(r => { const c = G.comps[r._c]; return c && c.room && !c.det && Math.hypot(SX(c.label[0]) - p[0], SY(c.label[1]) - p[1]) < 36; }); return r ? r.cn : null; }
 function hit(p) {
+  if (piano().cuore) Scrivi.spiega(null);
   purgeNotes();
   const fp = pinAt(p); if (fp) { openFoto(fp); return; }
   const qd = dimAt(p); if (qd) { ui.sel = {k:'q', id:qd.d.id}; draw(); renderSide(); return; }
@@ -4447,7 +4453,7 @@ function hit(p) {
     else if (s0 && s0.k === 'm') { s0.w = s0.w.includes(best.id) ? s0.w.filter(x => x !== best.id) : s0.w.concat(best.id);
       const n = s0.w.length + s0.s.length + s0.n.length + s0.q.length + (s0.i || []).length; if (!n) ui.sel = null; else if (n === 1 && s0.w.length) ui.sel = {k:'w', id:s0.w[0]}; }
     else ui.sel = {k:'w', id:best.id}; }
-  else { const c = G.compAt(wx, wy), r = c >= 0 && G.comps[c].rec; ui.sel = r ? {k:'r', id:r.id} : null; }
+  else { const c = G.compAt(wx, wy), r = c >= 0 && G.comps[c].rec, n = r && senzaMq(p); if (n && n === r.cn) { ui.sel = null; draw(); renderSide(); Scrivi.spiega(n); return true; } ui.sel = r ? {k:'r', id:r.id} : null; }
   draw(); renderSide();
 }
 
@@ -4781,7 +4787,9 @@ function renderMsgs() {
   const el = $('#msgs'); if (!el) return;
   const m = x => `<div class="msg ${x.c}" ${x.w ? `data-selw="${x.w}"` : ''}>${esc(x.t)}</div>`;
   const list = [...G.errs.map(x => ({...x, c:'e'})), ...G.warns.map(x => ({...x, c:'w'}))];
-  if (piano().cuore && piano().walls.length) { el.innerHTML = '<div class="cardh">Controlli</div>' + Scrivi.avvisi() + list.map(m).join(''); return; }
+  const cu = piano().cuore && piano().walls.length, av = cu ? Scrivi.avvisi() : '', pb = $('#bPamb');   // a schermo intero i Controlli sono chiusi: il segno rosso sul pulsante dice che c'è qualcosa
+  if (pb) pb.classList.toggle('segno', cu ? list.length > 0 || Scrivi.daControllare(av) : false);
+  if (cu) { el.innerHTML = '<div class="cardh">Controlli</div>' + av + list.map(m).join(''); return; }
   el.innerHTML = `<div class="cardh">Controlli</div>` + (piano().walls.length ? (list.map(m).join('') || '<div class="msg o">Nessuna incongruenza evidente.</div>') : '<div class="mut">Ancora nessun muro.</div>');
 }
 function setW(w, path, v) { const ps = path.split('.'); if (ps[0] === 'ap') { const x = w.ap.find(y => y.id === ps[1]); if (x) { x[ps[2]] = v;
@@ -5112,7 +5120,7 @@ document.addEventListener('click', e => {
   const ng = e.target.closest('[data-ng]'); if (ng && ui.sel) { const n = (pl.notes || []).find(x => x.id === ui.sel.id); if (n) { pushUndo(); undemo(); n.g = +ng.dataset.ng; draw(); renderSide(); save(); } return; }
   if (id === 'bDelN') { pushUndo(); pl.notes = (pl.notes || []).filter(n => !(ui.sel && n.id === ui.sel.id)); ui.sel = null; draw(); renderSide(); save(); return; }
   if (id === 'bFit') { fit(); draw(); return; }
-  if (id === 'bPamb') return setPamb(!ui.pamb);
+  if (id === 'bPamb') { if (ui.full && !ui.sel && e.target.closest('.segno')) return Scrivi.spiega(''); return setPamb(!ui.pamb); }
   { const g = e.target.closest('[data-sezgo],[data-sezgo2]'); if (g) { ui.sezK = +(g.dataset.sezgo ?? g.dataset.sezgo2); return vai('sez'); }
     if (e.target.closest('[data-sezscr]')) { const d = sezDati(ui.sezK || 0); download(fileBase() + '_Sezione_' + ascii(d.nome.replace(/\u2013/g, '-')).replace(/[^A-Za-z0-9_-]+/g, '-') + '.scr', genScriptSez(d, d.nome), 'text/plain'); return; }
     if (e.target.closest('[data-sezfit]')) { if (ui.sezFit) ui.sezFit(); return; }
@@ -5284,7 +5292,7 @@ $('#dPiani').addEventListener('click', e => { const dlg = $('#dPiani'), t = e.ta
   const d = t.dataset;
   if ('pchiudi' in d) dlg.close();
   else if ('padd' in d) apriPiani(true);
-  else if ('pdxf' in d) { dlg.close(); ui.dxfDa = 'piano'; $('#fDxf').click(); }
+  else if ('pdxf' in d) { dlg.close(); if (vecchio(R)) return toast('Questo rilievo è col calcolo vecchio: il DXF entra solo in un rilievo nuovo. Dal menu premi «Nuovo rilievo».'); ui.dxfDa = 'piano'; $('#fDxf').click(); }
   else if (d.pvai) { dlg.close(); if (tab === 'prj') apriDisegno(+d.pvai); else if (+d.pvai !== R.cur) cambiaPiano(+d.pvai); }
   else if (d.pmenu) apriPiani(false, ui.pmenu === +d.pmenu ? undefined : +d.pmenu);
   else if (d.pmuovi) { const [i, s] = d.pmuovi.split(':').map(Number); spostaPiano(i, s); apriPiani(false, i + s); }
@@ -5380,6 +5388,9 @@ $('#fImp').onchange = async e => {
   try { const zip = /\.zip$/i.test(f.name) || /zip/.test(f.type); if (zip) velo('Apro il pacchetto…');
     const p = zip ? await apriPacchetto(f) : null, d = p ? p.d : JSON.parse(await f.text()); velo(null);
     if (!Array.isArray(d.piani) || !d.piani.length || !d.piani.every(x => x && Array.isArray(x.walls) && Array.isArray(x.nodes))) throw new Error('non è un rilievo di questa app (o un piano è incompleto)');
+    // decisione dell'utente: i rilievi dell'app di oggi restano lì
+    if (d.piani.some(x => x.walls.length && !x.cuore)) throw new Error('questo rilievo è fatto con l\'app «Rilievo» di oggi, col calcolo vecchio. Aprilo lì: la versione nuova apre solo i rilievi creati qui.');
+    d.piani.forEach(x => { x.cuore = x.cuore || Scrivi.nuovo(); try { Cuore.calcola(JSON.parse(JSON.stringify(x.cuore))); } catch (err) { throw new Error('i muri di un piano sono rovinati'); } });
     const n = Object.assign(blank(), d); n.opt = Object.assign(blank().opt, d.opt || {}); n.cur = 0; n.demo = false;
     if (!n.id || arcIndex().some(x => x.id === n.id)) { if (n.id && !confirm('«' + (d.nome || f.name) + '» è già nel menu. Aggiungerlo come copia?\n(Annulla per non importarlo)')) return; n.id = uid(); }
     if (p) { velo('Copio foto e sfondi…'); try { await salvaAllegati(p, n); } catch (err) { await fDelRil(n.id); throw err; } velo(null); }
@@ -5619,16 +5630,17 @@ function dxfScalaU(pl, c, x0, y0) {
 // crea il rilievo nuovo: un solo piano, muri al loro posto, nessuna misura scritta
 function dxfCrea(walls, nome, aps, scale, add, own, qui) {   // qui = rilievo appena aperto con «Nuovo» (vuoto): il disegno va lì dentro
   // add = true: il disegno diventa un piano nuovo del rilievo aperto (stessa origine del primo DXF, così i piani restano sovrapposti)
-  const n = add ? R : qui || blank(), old = R; scale = scale || [];
-  let pl; if (add) { pl = {id:uid(), nome, ver:0, nodes:[], walls:[], rooms:[]}; n.piani.push(pl); n.cur = n.piani.length - 1; } else { pl = n.piani[0]; if (!qui) n.id = uid(); n.nome = (qui && n.nome) || nome; n.unexp = true; n.mod = new Date().toISOString(); n.demo = false; }
+  const n = add ? R : qui || blank(), old = R, tutto = JSON.stringify(n); scale = scale || [];
+  let pl, prima; if (add) { pl = {id:uid(), nome, ver:0, nodes:[], walls:[], rooms:[]}; n.piani.push(pl); n.cur = n.piani.length - 1; } else { pl = n.piani[0]; if (!qui) n.id = uid(); n.nome = (qui && n.nome) || nome; n.unexp = true; n.mod = new Date().toISOString(); n.demo = false; }
   let x0 = Math.min(...walls.map(w => Math.min(w.p[0], w.q[0])), ...scale.map(c => c.bb[0])), y0 = Math.min(...walls.map(w => Math.min(w.p[1], w.q[1])), ...scale.map(c => c.bb[1]));
   // own = si è scelto un gruppo di muri da un file con più piante: l'origine è l'angolo di quel gruppo, così piante affiancate nel disegno restano sovrapposte come piani
-  if (add && n.dxo && !own) [x0, y0] = n.dxo; else if (!n.dxo) n.dxo = [x0, y0];
+  if (add && n.dxo && !own) [x0, y0] = n.dxo; else if (!add || !n.dxo) n.dxo = [x0, y0];
   R = n;   // P_(), T_() e thick() leggono R
+  pl.cuore = Scrivi.nuovo(); prima = JSON.stringify(pl);
   try { walls.slice().sort((a, b) => (a.g === 'P' ? 0 : 1) - (b.g === 'P' ? 0 : 1)).forEach(w => {
       const std = w.g === 'P' ? P_() : T_(), tipo = Math.abs(w.th - std) <= 0.02 ? w.g : 'X', sp = f2(w.th), before = new Set(pl.walls);
       addSegment(pl, {x:w.p[0] - x0, y:w.p[1] - y0}, {x:w.q[0] - x0, y:w.q[1] - y0, obl:w.obl}, tipo);
-      if (tipo === 'X') pl.walls.forEach(x => { if (!before.has(x)) x.sp = sp; }); });
+      if (tipo === 'X') pl.walls.forEach(x => { if (!before.has(x) && x.tipo === 'X' && !x.sp) x.sp = sp; }); });   // un perimetrale tagliato da questo muro tiene il suo spessore
     // aperture: stessa posizione e stessa regola di quando si posano a mano (distanza e larghezza solo proposte: le misure le scrivi tu)
     const Tp = topo(pl), under = (wx, wy) => { let b = null, bd = Infinity;
       pl.walls.forEach(w => { const I = Tp.info.get(w.id); if (!I || !(I.t > 0)) return; const s = I.H ? wx - I.a.x : wy - I.a.y, perp = I.H ? Math.abs(wy - I.a.y - I.o) : Math.abs(wx - I.a.x - I.o);
@@ -5642,8 +5654,11 @@ function dxfCrea(walls, nome, aps, scale, add, own, qui) {   // qui = rilievo ap
     // scale: dritta con la larghezza, il passo e il numero di alzate del disegno (proposte); il verso di salita non si legge dal DXF: si gira dal pannello
     scale.forEach(c => { if (c.U) { dxfScalaU(pl, c, x0, y0); return; } const bq = c.bbN || c.bb, st = newStair('dritta', 0, 0), tw = bq[2] - bq[0], th = bq[3] - bq[1]; Object.assign(st, {b:f2(c.m1 !== undefined ? c.m1 - c.m0 : c.t1 - c.t0), n:String(c.n), p:f2(c.th)});
       let best = 1e9; [0, 90].forEach(r => { st.rot = r; const b = stairPrims(st).bbox, e = Math.abs(b[2] - b[0] - tw) + Math.abs(b[3] - b[1] - th); if (e < best) { best = e; st.rotB = r; } }); st.rot = st.rotB; delete st.rotB;
-      const b = stairPrims(st).bbox; st.x = r4(num(st.x) + bq[0] - x0 - b[0]); st.y = r4(num(st.y) + bq[1] - y0 - b[1]); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); }); }
+      const b = stairPrims(st).bbox; st.x = r4(num(st.x) + bq[0] - x0 - b[0]); st.y = r4(num(st.y) + bq[1] - y0 - b[1]); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); });
+    ripulisci(pl); Scrivi.daMuri(pl); }
+  catch (err) { Object.keys(n).forEach(k => delete n[k]); Object.assign(n, JSON.parse(tutto)); alert('Con i muri di questo disegno non riesco a fare la pianta: ' + err.message + '. Il rilievo è rimasto com\'era.'); return null; }
   finally { R = old; }
+  if (n === R) { ui.undo = [prima]; ui.redo = []; }   // «Annulla» torna al foglio vuoto
   return n;
 }
 /* ---- finestra: 1) unità e layer, 2) anteprima dei muri trovati ---- */
@@ -5735,12 +5750,12 @@ $('#dDxf').addEventListener('click', e => {
   if (t.id === 'dxAv') { dxfPasso2(); return; }
   if (t.id === 'dxInd') { dxfPasso1(); return; }
   if (t.id === 'dxCrea') { const keep = dxfS.res.muri.filter(w => !dxfS.off.has(w.id)); if (!keep.length) return;
-    const kid = new Set(keep.map(w => w.id)), n = dxfCrea(keep, 'Da DXF ' + dxfS.name.replace(/\.dxf$/i, ''), dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), false, dxfS.solo !== null, ui.dxfDa === 'nuovo' ? R : null); dlg.close(); dxfS = null; arcPut(n);
-    if (n === R) { ui.nuovo = null; ui.sel = null; ui.undo = []; ui.redo = []; ui.fitted = false; vai('pianta'); save(); } else openRilievo(n); toast('Rilievo creato dal DXF: ora scrivi le misure sul posto.'); return; }
+    const kid = new Set(keep.map(w => w.id)), n = dxfCrea(keep, 'Da DXF ' + dxfS.name.replace(/\.dxf$/i, ''), dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), false, dxfS.solo !== null, ui.dxfDa === 'nuovo' ? R : null); if (!n) return; dlg.close(); dxfS = null; arcPut(n);
+    if (n === R) { ui.nuovo = null; ui.sel = null; ui.fitted = false; vai('pianta'); save(); } else openRilievo(n); toast('Rilievo creato dal DXF: ora scrivi le misure sul posto.'); return; }
   if (t.id === 'dxPiano') { const keep = dxfS.res.muri.filter(w => !dxfS.off.has(w.id)); if (!keep.length || R.demo) return;
     const gn = dxfS.solo !== null ? dxfS.gr[dxfS.solo].nome : dxfS.gr.length === 1 ? dxfS.gr[0].nome : '', nm = prompt('Nome del nuovo piano:', gn || (R.piani.length ? 'Piano primo' : 'Piano terra')); if (!nm) return;
-    const kid = new Set(keep.map(w => w.id)); dxfCrea(keep, nm, dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), true, dxfS.solo !== null);
-    dlg.close(); dxfS = null; ui.sel = null; ui.undo = []; ui.redo = []; ui.fitted = false; render(); save(); toast('Piano creato dal DXF: ora scrivi le misure sul posto.'); return; }
+    const kid = new Set(keep.map(w => w.id)); if (!dxfCrea(keep, nm, dxfS.res.inf.filter(o => kid.has(o.w)), dxfS.res.scale.filter(c => !dxfS.off.has(c.id)), true, dxfS.solo !== null)) return;
+    dlg.close(); dxfS = null; ui.sel = null; ui.fitted = false; render(); save(); toast('Piano creato dal DXF: ora scrivi le misure sul posto.'); return; }
   if (t.dataset && t.dataset.gr !== undefined) { const i = +t.dataset.gr; dxfS.solo = i < 0 ? null : i; dxfS.off = new Set(); if (i >= 0) { const g = dxfS.gr[i]; dxfS.res.muri.forEach(w => { if (!g.ids.has(w.id)) dxfS.off.add(w.id); }); dxfS.res.scale.forEach(c => { if (!g.ids.has(c.id)) dxfS.off.add(c.id); }); } dxfDisegna(); return; }
   const w = t.closest && t.closest('[data-dw]'); if (w) { const id = +w.dataset.dw; if (dxfS.off.has(id)) dxfS.off.delete(id); else dxfS.off.add(id); dxfDisegna(); }
 });

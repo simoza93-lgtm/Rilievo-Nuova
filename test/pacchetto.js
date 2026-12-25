@@ -24,7 +24,7 @@ const pulisci = n => n.replace(/\d{4}-\d\d-\d\d/, 'DATA').replace(/_[a-z0-9]{5,7
   const {ctx, p} = await apri();
   await p.evaluate(async () => {
     R = demo(); R.demo = false; R.id = 'pacco'; R.nome = 'Casa di prova'; R.data = '2026-11-28';
-    const p2 = JSON.parse(JSON.stringify(R.piani[0])); p2.id = 'p2'; p2.nome = 'Piano primo'; R.piani.push(p2); R.piani.push({id:'p3', nome:'Sottotetto', ver:0, nodes:[], walls:[], rooms:[]});
+    const p2 = JSON.parse(JSON.stringify(R.piani[0])); p2.id = 'p2'; p2.nome = 'Piano primo'; R.piani.push(p2); R.piani.push({id:'p3', nome:'Sottotetto', ver:0, nodes:[], walls:[], rooms:[]});  R.piani.forEach(p => Scrivi.daMuri(p));
     // sessanta note lunghe: la tabella non sta in un foglio
     R.piani[0].notes = Array.from({length:60}, (_, i) => ({id:'n' + i, x:1 + i % 8, y:1 + i % 5, t:'Nota numero ' + (i + 1) + '\nseconda riga'}));
     window.jpg = (n, w = 1600, h = 1200) => new Promise(r => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#369'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '300px Arial'; g.fillText(String(n), w / 3, h / 2); c.toBlob(r, 'image/jpeg', 0.85); });
