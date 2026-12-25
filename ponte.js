@@ -73,7 +73,7 @@ const Ponte = (() => {
   function segui(pl, seg, gr) { const T = topo(pl); fermi = new Set(); gr.forEach(g => { const s = g.s.find(s => seg.has(s + ':1') || seg.has(s + ':2')), z = ['1', '2'].map(e => seg.get(s + ':' + e)).filter(c => c && c.k >= 0); if (!z.length) return;
     const p = g.n ? [num(g.n.x), num(g.n.y)] : largo(g.ink); if (z[0].o && lung(z[0].o, p) < .0015) fermi.add(s);   // non l'ha spostata la mano
     const f = z.map(c => sua(T, pl.walls[c.k], c)); let d = [0, 0];
-    if (z[0].sp) { const q = f[1] && C.inc(f[0], f[1]); if (q) d = [q[0] - z[0].v[0], q[1] - z[0].v[1]]; } else { const o = z[0].o || [p[0], p[1]], q = posto(z.map((c, j) => ({f: f[j], ax: c.ax, d: c.d ?? o[c.ax === 'x' ? 0 : 1] - c.v[0]})), o); d = [q[0] - o[0], q[1] - o[1]]; }   // senza d: salvato da una versione di prima, solo muri dritti
+    if (z[0].sp) { const q = f[1] && C.inc(f[0], f[1]); if (q) d = [q[0] - z[0].v[0], q[1] - z[0].v[1]]; } else { const o = z[0].o || [p[0], p[1]], q = posto(z.map((c, j) => ({f: f[j], d: c.d ?? (i => o[i] - c.v[i])(c.ax === 'x' ? 0 : 1)})), o); d = [q[0] - o[0], q[1] - o[1]]; }   // senza d: salvato da una versione di prima, solo muri dritti
     if (g.n) { g.n.x = r4(num(g.n.x) + d[0]); g.n.y = r4(num(g.n.y) + d[1]); } else g.ink.forEach(k => { k.pts = k.pts.map(q => [r4(q[0] + d[0]), r4(q[1] + d[1]), ...q.slice(2)]); }); }); }
 
   /* ---- oggetti agganciati: scale, pilastri, estremi delle quote libere ---- */
@@ -83,13 +83,13 @@ const Ponte = (() => {
   const faccia = (T, w, s) => { const I = T.info.get(w.id), J = T.oinfo.get(w.id); return I ? {n: I.H ? [0, 1] : [1, 0], d: w.ca + s * I.t / 2} : {n: J.n, d: J.a.x * J.n[0] + J.a.y * J.n[1] + s * J.t / 2}; };
   // la faccia ricordata in un aggancio: se il muro ora è letto nel verso opposto (da dritto a obliquo può succedere) è l'altra, girata
   const opposta = (n, c) => c.n && n[0] * c.n[0] + n[1] * c.n[1] < 0, sua = (T, w, c) => { let f = faccia(T, w, c.s); if (opposta(f.n, c)) { f = faccia(T, w, -c.s); f = {n: [-f.n[0], -f.n[1]], d: -f.d}; } return f; };
-  // dove va il punto p perché resti alle distanze L = [{f, ax, d}] dalle sue facce; con una sola si sposta lungo ax
-  const posto = (L, p) => { const [A, B] = L.map(({f, d}) => ({n: f.n, d: f.d + d})), q = B && C.inc(A, B); if (q) return q; const i = L[0].ax === 'x' ? 0 : 1; const o = p.slice(); o[i] = (A.d - A.n[1 - i] * p[1 - i]) / A.n[i]; return o; };
+  // dove va il punto p perché resti alle distanze L = [{f, d}] dalle sue facce; con una sola si sposta lungo l'asse più di traverso alla faccia com'è adesso
+  const posto = (L, p) => { const [A, B] = L.map(({f, d}) => ({n: f.n, d: f.d + d})), q = B && C.inc(A, B); if (q) return q; const i = Math.abs(A.n[0]) > Math.abs(A.n[1]) ? 0 : 1, o = p.slice(); o[i] = (A.d - A.n[1 - i] * p[1 - i]) / A.n[i]; return o; };
   const suNodo = (pl, o) => { const n = pl.nodes.reduce((b, n) => !b || lung([n.x, n.y], [o.x, o.y]) < lung([b.x, b.y], [o.x, o.y]) ? n : b, null); o.n = n.id; o.dx = r4(o.x - n.x); o.dy = r4(o.y - n.y); };
   function oggetti(pl, seg) { const T = topo(pl); mossi = new Map();
     lista(pl).forEach(([s, o]) => { const z = ['1', '2'].map(e => seg.get(s + ':' + e)), v = (z[0] || z[1] || {}).v;
       if (v && lung(v, [num(o.x), num(o.y)]) < 0.0015) {   // altrimenti l'ha appena messo o spostato l'app: resta dov'è e si riaggancia dopo
-        const f = z.map(c => c && c.k >= 0 ? {c, ax: c.ax, d: c.d, f: sua(T, pl.walls[c.k], c)} : null);
+        const f = z.map(c => c && c.k >= 0 ? {c, d: c.d, f: sua(T, pl.walls[c.k], c)} : null);
         if (z[0] && z[0].sp) { const q = f[0] && f[1] && C.inc(f[0].f, f[1].f); if (q) { o.x = r4(q[0]); o.y = r4(q[1]); } else persi.push(s); }   // spigolo: incrocio delle due facce
         else { const L = f.filter(Boolean); if (L.length) [o.x, o.y] = posto(L, [num(o.x), num(o.y)]).map(r4); }
         mossi.set(s, z); }
