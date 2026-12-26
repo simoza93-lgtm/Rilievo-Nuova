@@ -5295,7 +5295,7 @@ function renderNuovo() {
       <button class="pri" data-pdis="0">Disegna da zero</button>
       <button data-nfoto="fBgGal">Foto della planimetria: dalla galleria</button><button data-nfoto="fBgCam">Foto della planimetria: scatta</button>
       <button id="bDxf">Importa DXF</button>
-      <p class="hint">La foto va sullo sfondo, da portare in scala e ricalcare. Il DXF diventa lo schizzo dei muri: le misure le scrivi sul posto.</p></div></div>`;
+      <p class="hint">La foto va sullo sfondo, da portare in scala e ricalcare. Il DXF si converte in una pagina a parte e torna qui come rilievo nuovo: le misure le scrivi sul posto.</p></div></div>`;
 }
 // il disegno si apre sempre a schermo intero; «Esci» porta alla pagina del rilievo
 function apriDisegno(i) { if (i !== R.cur) { R.cur = i; ui.undo = []; ui.redo = []; save(false); } ui.alli = null; ui.ctrl = false; ui.fitted = false; lascia('pianta'); tab = 'pianta'; setFull(true); render(); window.scrollTo(0, 0); }
@@ -5359,7 +5359,7 @@ $('#main').addEventListener('click', e => {
   else if (t.id === 'bNew') nuovoRilievo();
   else if (t.id === 'bCfg') vai('cfg');
   else if (t.id === 'bImp') $('#fImp').click();
-  else if (t.id === 'bDxf') { ui.dxfDa = 'nuovo'; $('#fDxf').click(); }
+  else if (t.id === 'bDxf') { if (!navigator.onLine) return toast('Per convertire il DXF serve internet.'); window.open(PAG_DXF, '_blank', 'noopener'); vai('home'); }   // la pianta torna come rilievo nuovo: questo, se è vuoto, sparisce
   else if (t.id === 'bScheda') stampaScheda();
   else if (t.id === 'bScr') chiediScript();
   else if (t.id === 'bExp') creaPacchetto();
@@ -5808,16 +5808,33 @@ $('#fImp').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { const zip = /\.zip$/i.test(f.name) || /zip/.test(f.type); if (zip) velo('Apro il pacchetto…');
     const p = zip ? await apriPacchetto(f) : null, d = p ? p.d : JSON.parse(await f.text()); velo(null);
-    if (!Array.isArray(d.piani) || !d.piani.length || !d.piani.every(x => x && Array.isArray(x.walls) && Array.isArray(x.nodes))) throw new Error('non è un rilievo di questa app (o un piano è incompleto)');
+    await importaRil(d, f.name, p, p ? `Pacchetto importato: ${p.foto.length} foto.` : 'Rilievo importato (il file .json non contiene foto e sfondi).'); }
+  catch (err) { velo(null); alert('File non valido: ' + err.message); }
+};
+// p = pacchetto con foto e sfondi, se c'è
+async function importaRil(d, nome, p, detto) {
+    if (!d || !Array.isArray(d.piani) || !d.piani.length || !d.piani.every(x => x && Array.isArray(x.walls) && Array.isArray(x.nodes))) throw new Error('non è un rilievo di questa app (o un piano è incompleto)');
     // decisione dell'utente: i rilievi dell'app di oggi restano lì
     if (d.piani.some(x => x.walls.length && !x.cuore)) throw new Error('questo rilievo è fatto con l\'app «Rilievo» di oggi, col calcolo vecchio. Aprilo lì: la versione nuova apre solo i rilievi creati qui.');
     d.piani.forEach(x => { x.cuore = x.cuore || Scrivi.nuovo(); try { Cuore.calcola(JSON.parse(JSON.stringify(x.cuore))); } catch (err) { throw new Error('i muri di un piano sono rovinati'); } });
     const n = Object.assign(blank(), d); n.opt = Object.assign(blank().opt, d.opt || {}); n.cur = 0; n.demo = false;
-    if (!n.id || arcIndex().some(x => x.id === n.id)) { if (n.id && !confirm('«' + (d.nome || f.name) + '» è già nel menu. Aggiungerlo come copia?\n(Annulla per non importarlo)')) return; n.id = uid(); delete n.fam; }
+    if (!n.id || arcIndex().some(x => x.id === n.id)) { if (n.id && !confirm('«' + (d.nome || nome) + '» è già nel menu. Aggiungerlo come copia?\n(Annulla per non importarlo)')) return; n.id = uid(); delete n.fam; }
     if (p) { velo('Copio foto e sfondi…'); try { await salvaAllegati(p, n); } catch (err) { await fDelRil(n.id); throw err; } velo(null); }
-    n.unexp = false; n.mod = new Date().toISOString(); if (!arcPut(n)) return; ui.fotos = null; if (openRilievo(n) === false) return; toast(p ? `Pacchetto importato: ${p.foto.length} foto.` : 'Rilievo importato (il file .json non contiene foto e sfondi).'); }
-  catch (err) { velo(null); alert('File non valido: ' + err.message); }
-};
+    n.unexp = false; n.mod = new Date().toISOString(); if (!arcPut(n)) return; ui.fotos = null; if (openRilievo(n) === false) return; toast(detto);
+}
+/* ---- pianta in arrivo dalla pagina «DXF per Rilievo»: sta nell'indirizzo dopo «#r=», JSON compresso e base64url ---- */
+const PAG_DXF = 'https://claude.ai/artifact/USk6H2zVtHcxVp3Jo9Pdeq';
+async function daLink() {
+  const m = /^#r=(.*)$/.exec(location.hash); if (!m) return;
+  history.replaceState(history.state, '', location.pathname + location.search);   // ricaricando non si importa due volte
+  if (tab !== 'home') vai('home');   // chiude e salva quello che era aperto
+  try { if (m[1].length > 2e6) throw new Error('è troppo grande');
+    const b = Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), z = new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), pz = [];
+    for (let n = 0, q; !(q = await z.read()).done; pz.push(q.value)) if ((n += q.value.length) > 2e7) { z.cancel(); throw new Error('è troppo grande'); }
+    await importaRil(JSON.parse(await new Blob(pz).text()), 'Pianta dal DXF', null, 'Pianta arrivata dal DXF: ora scrivi le misure sul posto.'); }
+  catch (err) { alert('La pianta non è arrivata intera: torna alla pagina del DXF, premi «Scarica» e poi qui «Importa».\n(' + err.message + ')'); }
+}
+window.addEventListener('hashchange', daLink);
 function faiScript() {
   recompute(); const pl = piano();
   if (!pl.walls.length) { alert('Nessun muro in questo piano.'); return; }
@@ -6192,6 +6209,7 @@ try { navigator.storage.persist().catch(() => {}); } catch (e) {}   // chiede al
 R = load() || vuoto();
 tab = 'home';
 render();
+daLink();
 </script>
 <script>
 // app installabile: funziona offline quando è pubblicata su un sito https (non quando si apre il file dal tablet)

@@ -41,14 +41,6 @@ const { chromium } = require('playwright');
   await tocca('button[data-vai="foto"]'); console.log('foto:', await dove()); await tocca('#bBack');
   // duplica ed elimina
   await tocca('#bDup'); console.log('duplica:', await dove(), '| cronologia:', await p.evaluate(() => (history.state || {}).liv || 0)); await tocca('[data-pag] >> nth=0'); await tocca('#bElim'); console.log('elimina:', await dove(), '| cronologia:', await p.evaluate(() => (history.state || {}).liv || 0));
-  // nuovo da DXF: resta lo stesso rilievo
-  const dxf = ['0', 'SECTION', '2', 'ENTITIES']; [[0, 0, 6, 0], [6, 0, 6, 4], [6, 4, 0, 4], [0, 4, 0, 0], [0.3, 0.3, 5.7, 0.3], [5.7, 0.3, 5.7, 3.7], [5.7, 3.7, 0.3, 3.7], [0.3, 3.7, 0.3, 0.3]].forEach(s => dxf.push('0', 'LINE', '8', 'MURI', '10', String(s[0]), '20', String(s[1]), '11', String(s[2]), '21', String(s[3]))); dxf.push('0', 'ENDSEC', '0', 'EOF');
-  const file = path.join(OUT, 'home.dxf'); fs.writeFileSync(file, dxf.join('\n'));
-  if (!Object.keys(await p.evaluate(() => Scrivi.BLOCCHI)).some(k => k.includes('#bDxf'))) {   // finché «Importa DXF» è chiuso si salta
-  await tocca('#bNew'); await p.fill('input[data-s="nome"]', 'Da disegno'); const [sc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#bDxf')]); await sc.setFiles(file); await p.waitForTimeout(500); await tocca('#dxAv'); await p.waitForTimeout(400);
-  console.log('dxf, tasti:', await p.evaluate(() => [...document.querySelectorAll('#dDxf .btns button')].map(x => x.textContent).join(', ')));
-  await tocca('#dxCrea'); console.log('dxf nel rilievo nuovo:', await dove(), '|', await p.evaluate(() => R.nome + ', muri ' + piano().walls.length + ', piani ' + R.piani.length)); await tocca('#bBack'); await tocca('#bBack'); console.log('menu:', await dove());
-  } else console.log('dxf: chiuso');
   // nuovo dalla foto della planimetria
   await tocca('#bNew'); const [sc2] = await Promise.all([p.waitForEvent('filechooser'), p.click('button[data-nfoto="fBgGal"]')]); await sc2.setFiles(path.join(__dirname, '..', 'icons', 'icon-512.png')); await p.waitForTimeout(900); await p.waitForFunction(() => piano().bg, null, {timeout:8000}).catch(() => {});   // l'immagine può metterci di più quando il computer è carico
   console.log('foto planimetria:', await dove(), '| sfondo:', await p.evaluate(() => !!piano().bg)); await tocca('#bBack'); await tocca('#bBack'); console.log('menu:', await dove()); await scatto('4-menu-pieno');
