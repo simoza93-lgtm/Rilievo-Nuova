@@ -261,11 +261,11 @@ const Cuore = (() => {
   /* ---- una misura nuova ---- */
   // risposta: {ok} accettata · {tipo:'conflitto'|'dubbio', prev, cand} da decidere
   // misura del marciapiede: se a casa ferma è di troppo si confronta con la casa, che non si sposta. La casa la dicono le interne e, dove mancano, le misure prese fuori (S.est); se è ancora solo abbozzata la misura aspetta
-  function valutaMarc(S, m) { const {M} = S, altre = S.st.mis.filter(x => x !== m && !x.persa && !x.att).concat(S.est), fuori = altre.filter(x => marc(M, x)), u = solve(M, altre), p = val(M, u, m), Q = []; fuori.forEach(x => { const q = nuovo(Q, soloMar(M, u, x)); if (q) Q.push(q); });
+  function valutaMarc(S, m, soloEsito) { const {M} = S, altre = S.st.mis.filter(x => x !== m && !x.persa && !x.att).concat(S.est), fuori = altre.filter(x => marc(M, x)), u = solve(M, altre), p = val(M, u, m), Q = []; fuori.forEach(x => { const q = nuovo(Q, soloMar(M, u, x)); if (q) Q.push(q); });
     if (nuovo(Q, soloMar(M, u, m))) { return corti(M, solve(M, altre.concat([m]))) > corti(M, u) ? {tipo: 'conflitto', marc: true, accavalla: true, prev: p, cand: []} : {ok: true, prev: p}; }
     if (!base(M, u, altre)(() => val(M, u, m))) return {casa: true, prev: p};
-    return Math.abs(p - m.v) <= tolleranza(M, u, altre, m) ? {ok: true, prev: p} : {tipo: 'conflitto', marc: true, prev: p, cand: candidati(S, altre, m, u, null)}; }
-  function valuta(S, m) { if (marc(S.M, m)) return valutaMarc(S, m); const {M} = S, st = S.st, altre = st.mis.filter(x => x !== m && !x.persa && !x.att && !marc(M, x)), u = solve(M, altre), p = val(M, u, m), fis = base(M, u, altre)(() => val(M, u, m));
+    return Math.abs(p - m.v) <= tolleranza(M, u, altre, m) ? {ok: true, prev: p} : {tipo: 'conflitto', marc: true, prev: p, cand: soloEsito ? [] : candidati(S, altre, m, u, null)}; }
+  function valuta(S, m, soloEsito) { if (marc(S.M, m)) return valutaMarc(S, m, soloEsito); const {M} = S, st = S.st, altre = st.mis.filter(x => x !== m && !x.persa && !x.att && !marc(M, x)), u = solve(M, altre), p = val(M, u, m), fis = base(M, u, altre)(() => val(M, u, m));
     if (fis) { if (Math.abs(p - m.v) <= tolleranza(M, u, altre, m) || compatibile(M, u, altre, m)) return {ok: true, prev: p}; return {tipo: 'conflitto', prev: p, cand: candidati(S, altre, m, u, null)}; }
     // torna, ma solo ribaltando un lato (due stanze si accavallano): c'è un dente
     if (corti(M, solve(M, altre.concat([m]))) > corti(M, u)) return {tipo: 'conflitto', accavalla: true, prev: p, cand: candidati(S, altre, m, u, null)};

@@ -35,6 +35,8 @@ const Ponte = (() => {
     const gr = gruppi(pl); S = C.calcola(st);
     // il cuore sceglie la direzione di una misura dallo schizzo: una quota libera che girerebbe dall'altra parte non deve spostare muri, torna da decidere
     const girate = st.mis.filter(m => m.q && !m.persa && !m.att && (S.M.W[m.k].H !== !!m.fili) !== m.q.H); if (girate.length) { girate.forEach(m => { m.att = true; }); S = C.calcola(st); }
+    // rilievo della versione 20, che col marciapiede spostava la casa: ora la casa è al suo posto e le misure del marciapiede si rileggono
+    if (S.buone.some(m => m.nt && C.marc(S.M, m))) S = Scrivi.riprova(st);
     pl.dims = (pl.dims || []).filter(d => !d.nota || [d.a, d.b].every(e => !e.ap || pl.walls.some(w => (w.ap || []).some(a => a.id === e.ap && (!a.cu || st.ap.some(o => o.id === a.cu))))));   // la nota se ne va con la sua apertura
     // il cuore conta nella stanza anche la misura «da rimisurare» dopo un dente: finché è lì i lati di quella stanza vengono dal calcolo generale
     S.rooms.forEach(r => { if (!st.mis.some(m => m.rim && !m.persa && m.st === r.nome)) return; r.lati.forEach(l => { l.det = S.fis(() => C.val(S.M, S.u, l.m)); l.L = C.dist(l.P, l.Q); }); r.area = C.area(r.P) - r.buchi.reduce((s, b) => s + b.area, 0); });
