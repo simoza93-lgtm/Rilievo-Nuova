@@ -225,7 +225,7 @@ const Scrivi = (() => {
       if (v < .05 || v === w.v || Z.buone.some(x => Math.abs(x.res) > prima + .001) || !Z.fis(() => C.val(Z.M, Z.u, x))) return []; const [a, b] = C.dove(S.M, S.u, w), d = w.fili && C.sub(...(W[w.fili[0].k].t === 'S' ? [a, b] : [b, a])), l = d && (Math.abs(d[0]) > Math.abs(d[1]) ? d[0] > 0 ? 1 : 3 : d[1] > 0 ? 2 : 0);
       return [{corr: w, v, p: medio(a, b), testo: `${d ? 'Larghezza, lato ' + NOMI[(l + giroFoglio()) % 4] : 'Lato'}: ${f2(v)} invece di ${f2(w.v)}`}]; }); }
   function avanti() { const st = st_();
-    while (q.coda.length) { const m = q.coda.shift(); if (!st.mis.includes(m) || !m.att) continue; const S = raddrizza(st); if (m.persa) continue; const e = C.valuta(S, m); if (e.ok) { delete m.att; continue; } const corr = correzioni(st, m); e.corr = corr.length;
+    while (q.coda.length) { const m = q.coda.shift(); if (!st.mis.includes(m) || !m.att) continue; const S = raddrizza(st); if (m.persa) continue; const e = C.valuta(S, m); if (e.ok) { delete m.att; continue; } const corr = correzioni(st, m); e.corr = corr.length; e.cand.forEach((c, k) => { c.k = k; });   // il posto nell'elenco intero: «Sì» rifà il conto e ritrova la stessa voce
       // misura della superficie: la casa non si tocca. Le altre misure della superficie o, se nessuna da sola spiega la differenza, un dente nella superficie stessa
       e.cand = !diSup(S, m) ? [...corr, ...e.cand] : corr.length ? corr : e.cand.filter(c => !c.sp && S.M.W[S.M.R[c.tg.r].segs[c.tg.i]].t === 'S');
       q.m = m; q.e = e; q.i = null; ui.sel = null; update(true); pannello(); inVista(C.dove(Ponte.S.M, Ponte.S.u, m)); return; }
@@ -251,7 +251,7 @@ const Scrivi = (() => {
   function rispondi(k) { const st = st_(), m = q && q.m;
     if (k === 'torna') { dente = null; if (!q) { ui.dente = false; updTools(); } pannello(); return draw(); } if (!q) return;
     if (k === 'si' && q.i < q.e.corr) { const c = q.e.cand[q.i]; c.corr.v = c.v; delete m.att; q.cambiato = true; return avanti(); }
-    if (k === 'si') { const S = C.calcola(st), e = C.valuta(S, m), c = e.cand && e.cand[q.i - (q.e.corr || 0)], prima = S.M.W.filter(w => w.j).map(w => w.id); if (!c) return; C.applica(S, c); delete m.att; return dopoDente(prima); }
+    if (k === 'si') { const S = C.calcola(st), e = C.valuta(S, m), c = e.cand && q.i !== null && e.cand[q.e.cand[q.i].k], prima = S.M.W.filter(w => w.j).map(w => w.id); if (!c) return; C.applica(S, c); delete m.att; return dopoDente(prima); }
     if (k === 'giusta') { delete m.att; q.cambiato = true; return avanti(); }
     if (k === 'altrove') { dente = {}; q.i = null; pannello(); return draw(); }
     if (k === 'rifai') { if (q.cambiato) { st.mis = st.mis.filter(x => x !== m); return avanti(); } const s = ui.undo.pop(); q = null; if (s) daUndo(s); if (ui.guide) ui.guide.skip.add(ui.guide.cur); return fine(); }
