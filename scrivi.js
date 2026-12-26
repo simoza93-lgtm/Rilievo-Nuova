@@ -16,7 +16,7 @@ const Scrivi = (() => {
   const verso = (g, l) => { const e = C.norm(l.P, l.Q), n = [-e[1], e[0]]; return C.dentro(piu(medio(l.P, l.Q), n, .04), g.P) === !g.f ? n : [-n[0], -n[1]]; };   // dal lato verso la stanza
 
   /* ---- comandi non ancora collegati (elenco spiegato in DA COLLEGARE.md) ---- */
-  const BLOCCHI = {'#bDxf,[data-pdxf]': 'Importa DXF', '#bAddAp,#bClrMis,[data-run],[data-faci],[data-fac],[data-q],[data-w="filo"],[data-w="dm"],[data-w="rient"],[data-w="rif"],[data-w="mis"]': 'Campi del vecchio pannello del muro'};
+  const BLOCCHI = {'[data-pdxf]': 'Piano da DXF', '#bAddAp,#bClrMis,[data-run],[data-faci],[data-fac],[data-q],[data-w="filo"],[data-w="dm"],[data-w="rient"],[data-w="rif"],[data-w="mis"]': 'Campi del vecchio pannello del muro'};
   const libero = '#qpan,#bUndo,#bFit,#bZoom,#zpan,#bGrafica,#bRotL,#bRotR,#bRot0,#bFull,#bBack,.mpop,dialog';
   const ferma = e => { e.preventDefault(); e.stopImmediatePropagation(); };
   ['click', 'input', 'change'].forEach(t => document.addEventListener(t, e => { if (typeof R === 'undefined' || !R || !e.target.closest) return;

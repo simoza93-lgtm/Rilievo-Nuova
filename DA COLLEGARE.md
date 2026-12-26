@@ -7,7 +7,7 @@ L'elenco vero è `BLOCCHI` in cima a `scrivi.js`: collegato un comando, si togli
 
 | Comando | Dove | Nota |
 |---|---|---|
-| Importa DXF | rilievo nuovo e «Aggiungi piano» | già collegato e provato (`prova-dxf.js`), chiuso finché non è rifinito su una pianta vera |
+| Piano da DXF | «Aggiungi piano» | importatore interno, provato (`prova-dxf.js`) ma poco adatto alle piante vere. «Importa DXF» del rilievo nuovo apre invece la pagina «DXF per Rilievo», che rimanda la pianta nell'indirizzo (`#r=`, `daLink`, `prova-link.js`) |
 
 ## Voci tolte dal pannello del muro
 
@@ -18,7 +18,7 @@ Le misure si scrivono toccando i numeri in pianta. Le facciate esterne si fanno 
 ## Stato dei gruppi
 
 0 sicurezza, 1 disegno e annulla/ripeti, 2 misure e dente, 3 porte e finestre, 4 cancellazioni, 5 tipo e spessore: collegati e provati.
-6 muri obliqui, 7 scala sugli altri piani, 8 varco, 9 incassate: collegati e provati. DXF: collegato, chiuso.
+6 muri obliqui, 7 scala sugli altri piani, 8 varco, 9 incassate: collegati e provati. DXF: passa dalla pagina «DXF per Rilievo».
 
 Agganci: messe le modifiche 3, 4 e 5 di `moduli/snap-app/patch.js`. In più, in `track()`, un tratto che parte dritto si sgancia subito
 dal livello di partenza: prima un dente di 0,30 tirato in fretta spariva.
