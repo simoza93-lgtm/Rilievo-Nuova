@@ -14,7 +14,7 @@
   "Xcie": 17.48,
   "foro": 3.61
  },
- "toast": "AXe posato. Con «SXa» X per le misure del vano e per girare la porta.",
+ "toast": "AXe posato. Tocca i suoi «?» in pianta per le misure; con «SXa» X per girare la porta.",
  "Xo": {
   "titolo": "AXe Elimina Xre",
   "campi": "cx,cy,pw,pd,due,ax,ay,as",
