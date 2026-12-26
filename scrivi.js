@@ -382,7 +382,7 @@ const Scrivi = (() => {
       + aZero(S).filter(z => !solo || z.r === solo).map(z => riga(`${esc(z.r)}: un dente è rimasto a zero. Scrivi la risega o rimisura la parte spostata.`, [['risega:' + z.f + ':' + z.i + ':' + z.r, 'Risega']])).join('')
       + nonTornano(S).filter(z => mia(z.m)).map(({m, v}) => riga(M(m) + (v == null ? ' non è rispettata nel disegno, da rimisurare' : ` non torna con le altre. Se è questa quella sbagliata, dovrebbe essere <b>${f2(v)}</b>`), [togli(m)], 'w')).join('');
     const F = solo ? null : fuori(S), togliF = m => ['togliF:' + st.fuo.indexOf(m), 'Togli'];
-    return primi + (solo ? '' : el('Misure senza più il loro muro', st.mis.filter(m => m.persa).map(m => riga(M(m), [togli(m)]))) + el('Misure prese fuori senza più il loro spigolo', F.perse.map(m => riga(`${latoFuori(m)}: <b>${f2(m.v)}</b>`, [togliF(m)]))) + F.filter(z => z.no).map(z => riga(`${latoFuori(z)}${z.tot ? ', totale' : ''}: misurato <b>${f2(z.m.v)}</b>, dalle misure interne viene <b>${f2(z.v)}</b> (${z.cm} cm)`, [togliF(z.m)], 'w')).join('') + el('Misure su più lati (sommati)', sparse(S).filter(m => !m.att).map(m => riga(M(m), [togli(m)], 'o')))
+    return primi + (solo ? '' : el('Misure senza più il loro muro', st.mis.filter(m => m.persa).map(m => riga(M(m), [togli(m)]))) + el('Misure prese fuori senza più il loro spigolo', F.perse.map(m => riga(`${latoFuori(m)}: <b>${f2(m.v)}</b>`, [togliF(m)]))) + F.filter(z => z.no).map(z => riga(`${latoFuori(z)}${z.tot ? ', totale' : ''}: misurato <b>${f2(z.m.v)}</b>, dalle misure interne viene <b>${f2(z.v)}</b> (${z.cm} cm)${(p => p ? `. Torna con ${p.capo} da <b>${f2(p.v)}</b> invece di ${f2(p.da)}` : '')(spessoreFuori(S, z))}`, [...(p => p && !sottile(p) ? [['spF:' + st.fuo.indexOf(z.m), 'Metti ' + f2(p.v)]] : [])(spessoreFuori(S, z)), togliF(z.m)], 'w')).join('') + el('Misure su più lati (sommati)', sparse(S).filter(m => !m.att).map(m => riga(M(m), [togli(m)], 'o')))
       + el('Distanze da riprendere', [...orfane(S).map(p => [p, 'ora in mezzo c’è un muro']), ...st.par.filter(p => p.persa).map(p => [p, 'non trovo più lo spigolo'])].map(([p, t]) => riga(`<b>${f2(Ponte.letta(p))}</b> da ${nm(p.a)} a ${nm(p.b)}: ${t}`, [['togliP:' + j(p), 'Togli']])))
       + st.par.filter(p => p.nt).map(p => { const z = cat.find(z => z.pa === p); return w(`${z ? esc(z.r.nome) + ': ' : ''}da ${nm(p.a)} a ${nm(p.b)} hai scritto ${f2(Ponte.letta(p))}, ma con il totale e le altre parziali risulta ${f2(p.ris - p.v + Ponte.letta(p))} (${f2(Math.abs(p.v - p.ris))} di differenza)`); }).join('')
       + (cat.some(z => !z.o && !z.lunga && z.v < -.02 && z.a.ap && z.b.ap) ? w('Due aperture si accavallano: controlla le distanze') : '') + Ponte.veri(st).filter(o => (C.apertura(S.M, S.u, o) || {fuori: true}).fuori).map(o => w(`${nomeAp(o.id)} da ${f2(o.w)}: esce dal suo muro, da rimettere`)).join('')
@@ -397,6 +397,7 @@ const Scrivi = (() => {
     if (k === 'hb' || k === 'risega' || k === 'decidi') spiega(null);
     if (k === 'risega') return openInline({kind: 'c', t: 'l', r: y.slice(1).join(':'), f: +x, i: +y[0], ris: 1});
     if (k === 'togliF') return togliFuori(st.fuo[+x]);
+    if (k === 'spF') { const S = S_(), z = S && fuori(S).find(z => z.no && z.m === st.fuo[+x]), p = z && spessoreFuori(S, z); if (!p || sottile(p)) return; pushUndo(); muro(p.ks.map(k => piano().walls[k]), 'X', fN(p.v)); update(true); return toast(`Spessore cambiato: ${f2(p.v)}. Le misure interne non si muovono.`); }
     if (k === 'hb') return openInline(JSON.parse(decodeURIComponent(x)));
     const m = st.mis[+x], p = st.par[+x], S = inizio(); tutto = visibile(); if (k === 'decidi') { delete m.rim; q = {coda: [m], cambiato: true}; return avanti(); }
     if (k === 'togliM') { st.mis = st.mis.filter(z => z !== m); riprova(st); } else { C.riporta(S, S.u); tieni(z => z !== p); } fine(); }
@@ -461,9 +462,21 @@ const Scrivi = (() => {
       const t = n > 1 && qui[n]; if (t) t.r = file.length + 1; out.file = Math.max(out.file, t ? t.r : file.length);
       qui.forEach(z => { const k = l + ':' + z.hb.i; if (!det.has(k)) det.set(k, !z.a.nd && !z.b.nd && S.fis(() => z.b.p()[i] - z.a.p()[i])); z.det = det.get(k); z.v = z.b.q[i] - z.a.q[i]; z.cm = z.m && z.det ? Math.abs(Math.round(z.m.v * 100) - Math.round(z.v * 100)) : 0; z.no = z.cm >= 3; out.push(z); }); });
     (S.st.fuo || []).filter(m => lati[m.l].length < 2).forEach(m => out.perse.push(m)); return out; }
+  // quota rossa: lo spessore dei muri ai suoi capi che la farebbe tornare. Si prova su una copia; niente proposta se non è da muro, se manda fuori posto altre quote di fuori o se può essere l'uno o l'altro
+  function spessoreFuori(S, z) { const c = S.fuo.sp || (S.fuo.sp = new Map()), key = z.m.id + JSON.stringify(S.st.fuo); if (!c.has(key)) c.set(key, cercaSpessore(S, z)); return c.get(key); }
+  function cercaSpessore(S, z) { const {W, R, run} = S.M, i = FUORI[z.l][0], capi = [z.a, z.b].map(v => guida(S, v, i)), d = z.m.v - z.v; if (capi.some(g => !g.s)) return null;
+    const n = new Map(); chiuse(S).flatMap(giri).forEach(g => g.rm.sides.forEach(s => s.segs.forEach(k => n.set(k, (n.get(k) || 0) + 1))));
+    // tutta la linea di facciata, non solo il pezzo accanto allo spigolo: se no nascerebbe uno scalino
+    const [a, b] = capi.map(g => R[run[g.ks[0]]].segs.filter(k => n.get(k) === 1 && W[k].th === W[g.ks[0]].th)), th = capi.map(g => W[g.ks[0]].th), rosse = new Set(fuori(S).filter(q => q.no).map(q => q.m.id)), perse = fuori(S).perse.length;
+    const prova = (ks, da, dd, capo) => { const v = Math.round((da + dd) * 100) / 100; if (!ks.length || v < .1 || v > .8 || v === da) return null; const st = gemello(); spessore(st, (w, k) => { if (ks.includes(k)) w.sp = w.th = v; }); const Z = C.calcola(st), F = fuori(Z), q = F.find(q => q.m && q.m.id === z.m.id);
+      return q && q.det && !q.no && F.perse.length === perse && F.every(q => !q.no || rosse.has(q.m.id)) && S.rooms.every((r, j) => !r.ok || Z.rooms[j] && Z.rooms[j].ok && Math.abs(Z.rooms[j].area - r.area) < .005) ? {ks, v, da, capo} : null; };
+    const uno = (ks, da, capo) => prova(ks, da, d, capo) || prova(ks, da, -d, capo), due = th[0] === th[1] && prova([...a, ...b], th[0], d / 2, 'i muri ai due capi'); if (due) return due;
+    const nome = l => `il muro al capo ${NOMI[(l + giroFoglio()) % 4]}`, L = [uno(a, th[0], nome(i ? 0 : 3)), uno(b, th[1], nome(i ? 2 : 1))].filter(Boolean); return L.length === 1 ? L[0] : null; }
+  // più sottile dei perimetrali: per il disegno diventerebbe un tramezzo, quindi si dice e basta
+  const sottile = p => p.v < P_() - .001;
   // px: la prima fila a 1 m dall'elemento più esterno, le altre 45 cm più in là. Sulla carta mai più di 1 cm (1 m in scala 1:100): se no una casa che ci sta in 1:50 finirebbe in 1:75
   const filaFuori = (r, v = ui.view.s) => { const s = ui.perScheda ? Math.min(v, 10 * PXMM) : v; return Math.max(s, 30) + r * Math.max(.45 * s, 24); };
-  const latoFuori = z => `Fuori, lato ${NOMI[(z.l + ((R && R.vrot) || 0)) % 4]}`;
+  const giroFoglio = () => (R && R.vrot) || 0, latoFuori = z => `Fuori, lato ${NOMI[(z.l + giroFoglio()) % 4]}`;
   // i muri non cambiano: niente ricalcolo, si ridisegna e si salva
   const fuoriFatto = () => { draw(); renderMsgs(); updInfo(); save(); };
   function togliFuori(m) { const st = st_(); pushUndo(); st.fuo = st.fuo.filter(x => x !== m); st.ap = st.ap.filter(o => !suoi(m)(o)); fuoriFatto(); }

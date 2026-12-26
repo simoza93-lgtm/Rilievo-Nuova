@@ -2355,6 +2355,16 @@ function copyWalls(src, dst, walls) {
   return n;
 }
 function rotateStair(st) { const c0 = stairPrims(st).center; st.rot = ((+st.rot || 0) + 90) % 360; const c1 = stairPrims(st).center; st.x = r4(num(st.x) + c0[0] - c1[0]); st.y = r4(num(st.y) + c0[1] - c1[1]); }
+// ascensore appena posato: porta dalla parte opposta al muro a cui è appoggiato se davanti c'è posto (1,20 m), se no dove c'è più spazio. Fuori dalle stanze o quasi a parità resta com'è
+function liftVerso(pl, st) {
+  const c = stairPrims(st).center, i = G.compAt(c[0], c[1]), z = i >= 0 && G.comps[i]; if (!z || !z.room || (z.rec && DEST[z.rec.dest] === 'E')) return;
+  const altri = [...(pl.stairs || []), ...(pl.pil || [])].filter(o => o !== st).map(objBox), pieno = (x, y) => G.compAt(x, y) !== i || altri.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
+  const libero = (m, u) => { let d = 0; while (d < 10 && ![-0.35, 0, 0.35].some(t => pieno(m[0] + u[0] * (d + 0.05) - u[1] * t, m[1] + u[1] * (d + 0.05) + u[0] * t))) d += 0.1; return d; };
+  let best = null;
+  for (let k = 0; k < 4; k++) { const P = stairPrims(st), B = P.bbox, u = unitV(P.lift.cab[3], P.lift.cab[0]), h = Math.abs(u[0]) > 0.5 ? (B[2] - B[0]) / 2 : (B[3] - B[1]) / 2, at = s => [P.center[0] + s * u[0] * h, P.center[1] + s * u[1] * h];
+    const d = libero(at(1), u), v = d + (d >= 1.2 && libero(at(-1), u.map(a => -a)) < 0.1 ? 100 : 0); if (!best || v > best.v + 0.3) best = {v, rot:st.rot, x:st.x, y:st.y}; rotateStair(st); }
+  st.rot = best.rot; st.x = best.x; st.y = best.y;
+}
 function linkedStairs(st) { const out = []; R.piani.forEach(pp => (pp.stairs || []).forEach(o => { if (o !== st && o.link === st.link) out.push(o); })); return out; }
 function stCheck(st) {
   const P = stP(st), ch = st.tipo === 'chiocciola', b = ch ? P.D / 2 - 0.08 : P.bMin, bl = Math.round((2 * P.a + P.p) * 1000) / 10;
@@ -3823,7 +3833,7 @@ function bindCanvas() {
         snapStair(d.st); anchorStair(pl, d.st, false); undemo(); update(true); return; }
       if (d.comp && ui.scP) { d.pts.push(p); pdTratto(d.pts); return; }
       if (d.comp) { const g = ui.scGhost; ui.scGhost = null; if (!g && ui.placeSc === 'comp' && scAperta() && Math.hypot(p[0] - d.p0[0], p[1] - d.p0[1]) > 20) { toast('Da quella parte il pianerottolo non ha un bordo dritto da cui far partire la rampa.'); draw(); scBar(); return; } if (g) (g.tipo === 'comp' ? scPosa : chPosa)(g); else scTocca([WX(p[0]), WY(p[1])]); return; }
-      if (d.nuovo) { const st = ui.scGhost; ui.scGhost = null; if (ui.apCat !== 'scale') ui.placeSc = false; updTools(); if (!st) return; pushUndo(); undemo(); snapStair(st); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); update(true); toast(st.tipo === 'lift' ? 'Ascensore posato. Tocca i suoi «?» in pianta per le misure; con «Seleziona» toccalo per girare la porta.' : 'Scala posata. Con «Seleziona» toccala per tipo, verso e misure.'); return; }
+      if (d.nuovo) { const st = ui.scGhost; ui.scGhost = null; if (ui.apCat !== 'scale') ui.placeSc = false; updTools(); if (!st) return; pushUndo(); undemo(); snapStair(st); if (st.tipo === 'lift') { liftVerso(pl, st); snapStair(st); } anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); update(true); toast(st.tipo === 'lift' ? 'Ascensore posato. Tocca i suoi «?» in pianta per le misure; con «Seleziona» toccalo per girare la porta.' : 'Scala posata. Con «Seleziona» toccala per tipo, verso e misure.'); return; }
       if (!d.moved) { ui.sel = {k:'s', id:d.st.id}; draw(); renderSide(); return; }
       pl.walls.forEach(w => (w.ap || []).forEach(ap => { if (ap.sc === d.st.id && pl.cuore) pl.cuore.par = pl.cuore.par.filter(p => p.a.ap !== ap.cu && p.b.ap !== ap.cu); else if (ap.sc === d.st.id && ap.pos) { delete ap.pos; ap.dp = true; } }));
       snapStair(d.st); anchorStair(pl, d.st, false); undemo(); update(true); return; }
