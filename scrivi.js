@@ -461,7 +461,8 @@ const Scrivi = (() => {
       const t = n > 1 && qui[n]; if (t) t.r = file.length + 1; out.file = Math.max(out.file, t ? t.r : file.length);
       qui.forEach(z => { const k = l + ':' + z.hb.i; if (!det.has(k)) det.set(k, !z.a.nd && !z.b.nd && S.fis(() => z.b.p()[i] - z.a.p()[i])); z.det = det.get(k); z.v = z.b.q[i] - z.a.q[i]; z.cm = z.m && z.det ? Math.abs(Math.round(z.m.v * 100) - Math.round(z.v * 100)) : 0; z.no = z.cm >= 3; out.push(z); }); });
     (S.st.fuo || []).filter(m => lati[m.l].length < 2).forEach(m => out.perse.push(m)); return out; }
-  const filaFuori = (r, s = ui.view.s) => Math.max(s, 30) + r * Math.max(.45 * s, 24);   // px: la prima fila a 1 m dall'elemento più esterno, le altre 45 cm più in là
+  // px: la prima fila a 1 m dall'elemento più esterno, le altre 45 cm più in là. Sulla carta mai più di 1 cm (1 m in scala 1:100): se no una casa che ci sta in 1:50 finirebbe in 1:75
+  const filaFuori = (r, v = ui.view.s) => { const s = ui.perScheda ? Math.min(v, 10 * PXMM) : v; return Math.max(s, 30) + r * Math.max(.45 * s, 24); };
   const latoFuori = z => `Fuori, lato ${NOMI[(z.l + ((R && R.vrot) || 0)) % 4]}`;
   // i muri non cambiano: niente ricalcolo, si ridisegna e si salva
   const fuoriFatto = () => { draw(); renderMsgs(); updInfo(); save(); };
