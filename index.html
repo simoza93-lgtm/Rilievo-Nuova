@@ -5831,7 +5831,8 @@ async function daLink() {
   try { if (m[1].length > 2e6) throw new Error('è troppo grande');
     const b = Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), z = new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), pz = [];
     for (let n = 0, q; !(q = await z.read()).done; pz.push(q.value)) if ((n += q.value.length) > 2e7) { z.cancel(); throw new Error('è troppo grande'); }
-    await importaRil(JSON.parse(await new Blob(pz).text()), 'Pianta dal DXF', null, 'Pianta arrivata dal DXF: ora scrivi le misure sul posto.'); }
+    const t = (await new Blob(pz).text()).replace(/\\(u.{4}|.)|[<>]/g, ' ');   // un collegamento può farlo chiunque: niente virgolette né tag nei testi
+    await importaRil(JSON.parse(t), 'Pianta dal DXF', null, 'Pianta arrivata dal DXF: ora scrivi le misure sul posto.'); }
   catch (err) { alert('La pianta non è arrivata intera: torna alla pagina del DXF, premi «Scarica» e poi qui «Importa».\n(' + err.message + ')'); }
 }
 window.addEventListener('hashchange', daLink);
