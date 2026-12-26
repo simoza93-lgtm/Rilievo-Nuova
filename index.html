@@ -1841,8 +1841,8 @@ function stP(st) {
   out.pAon = ld && !!st.pAon; out.pA = v('pA', bL); out.pAL = Math.max(bL, v('pAL', bL)); out.bLast = out.pAon ? out.pAL : bL;
   if (st.tipo === 'comp') scMis(st, out);
   if (st.tipo === 'chiocciola') { if (num(st.H) > 0) out.a = num(st.H) / n; out.p = out.ang * Math.PI / 180 / (n - 1) * chPasso(out.D); }
-  // cabina cx × cy e porta a pd dallo spigolo sinistro: vuote = cabina a riempire il vano, porta al centro. Vano non misurato = presunto (pres), mai più stretto della cabina
-  if (st.tipo === 'lift') { const cx = v('cx', 0), cy = v('cy', 0); Object.assign(out, {cx, cy, pd:v('pd', 0), due:!!st.due, ax:v('ax', Math.max(1.5, cx + 0.3)), ay:v('ay', Math.max(1.5, cy + 0.3)), as:v('as', 0.20), pw:v('pw', 0.80), pres:!(num(st.ax) > 0 && num(st.ay) > 0)}); }
+  // cabina cx × cy e porta a pd dallo spigolo sinistro: vuote = cabina a riempire il vano, porta al centro. Vano non misurato = presunto (pres), mai più stretto della cabina o della porta
+  if (st.tipo === 'lift') { const cx = v('cx', 0), cy = v('cy', 0); Object.assign(out, {cx, cy, pd:v('pd', 0), due:!!st.due, ax:v('ax', Math.max(1.5, cx + 0.3, v('pw', 0.80) + 0.1, v('pd', 0) + v('pw', 0.80) + 0.05 - v('as', 0.20))), ay:v('ay', Math.max(1.5, cy + 0.3)), as:v('as', 0.20), pw:v('pw', 0.80), pres:!(num(st.ax) > 0 && num(st.ay) > 0)}); }
   if (st.tipo === 'asc') {   // attorno all'ascensore: rampe (2, 3 o 4), alzate per rampa (scritte o divise in parti uguali), vano dell'ascensore
     const nr = [2, 3, 4].includes(+st.nr) ? +st.nr : 3, li = String(st.na || '').split(/[^0-9]+/).filter(Boolean).map(Number).filter(x => x > 0);
     let ms; if (li.length === nr) { ms = li; out.n = li.reduce((t, x) => t + x, 0); } else { const q = Math.floor(n / nr), r = n % nr; ms = Array.from({length:nr}, (_, i) => Math.max(1, q + (i < r ? 1 : 0))); out.n = ms.reduce((t, x) => t + x, 0); }
@@ -2027,7 +2027,7 @@ function stairRaw(st, sale, ref) {   // ref: angolo (di un altro tratto) dove fa
   out.arr = st.tipo === 'chiocciola' || !arrL ? null : {a:T(arrL.a), b:T(arrL.b), u:T0(arrL.u)};
   out.zc = out.zig.length ? out.zig[0][2] : null;
   out.segs = out.segs.filter((sg, i) => !segs[i].ghost);   // i punti d'ingombro non si disegnano
-  if (out0.lift) { const L0 = out0.lift; out.lift = {walls:L0.walls.map(z => z.map(T)), cab:L0.cab.map(T), cross:L0.cross.map(z => z.map(T)), door:L0.door.map(z => z.map(T)), porte:L0.porte.map(z => z.map(T)), area:L0.area, pres:L0.pres}; }
+  if (out0.lift) { const L0 = out0.lift; out.lift = {walls:L0.walls.map(z => z.map(T)), cab:L0.cab.map(T), cross:L0.cross.map(z => z.map(T)), door:L0.door.map(z => z.map(T)), porte:L0.porte.map(z => z.map(T)), area:L0.area, pres:L0.pres, o:T([0, 0])}; }
   out.fit = out0.fit || []; out.bb0 = bb; if (['comp', 'L', 'U', 'chiocciola'].includes(st.tipo)) { if (out0.palo) out.palo = out0.palo.map(T); out.tr = tr.map(t => Object.assign({}, t, {poly:t.poly.map(T)})); out.el = out0.el; }
   out.ris = ris.map(r => ({k:r.k, j:r.j, a:T(r.A), b:T(r.B), la:r.A, lb:r.B, u:r.u, uw:T0(r.u), ed:r.ed})); out.inv = inv;
   return out;
@@ -2084,7 +2084,7 @@ function scTratto(w0, w1) { const st = scAperta(), asse = d => Math.abs(d[0]) > 
   s.el.push(e); const N = stairPrims(s), z = N.el[N.el.length - 1]; e.m = Math.max(1, Math.round(dot([q1[0] - z.O[0], q1[1] - z.O[1]], z.u) / SC_P) + 1); scFermo(st, s); return s; }
 // la scala cambia forma ma la prima alzata (nella chiocciola il palo) resta dov'è
 const pdC = s => !!s.el && s.el.some(e => e.pi), pdF = s => s.el && s.el[0].f ? 'b' : 'a';
-const scRif = (s, k = 'a') => { const P = stairPrims(s); return s.tipo === 'chiocciola' ? P.center : P.ris[0][k]; };
+const scRif = (s, k = 'a') => { const P = stairPrims(s); return s.tipo === 'chiocciola' ? P.center : P.lift && s.tipo === 'lift' ? P.lift.o : P.ris[0][k]; };
 function scFermo(prima, dopo, d = [0, 0]) { const k = pdF(dopo), a = scRif(prima, k), b = scRif(dopo, k); dopo.x = r4(num(dopo.x) + a[0] - b[0] + d[0]); dopo.y = r4(num(dopo.y) + a[1] - b[1] + d[1]); }   // d = spostamento della scala di questo piano, da ripetere sugli altri
 // si accosta (entro 0,30 m) alla faccia interna dei muri: se un lato è già accostato, in quella direzione non si muove
 const scBox = st => { const P = stairPrims(st), r = stP(st).D / 2, c = P.center; return st.tipo === 'chiocciola' ? [c[0] - r, c[1] - r, c[0] + r, c[1] + r] : P.bbox; };
@@ -2179,17 +2179,28 @@ function pdMisura(sc, i, j, v) { const com = chCom(sc), fermi = pdFermi(sc, i), 
 // larghezza della rampa scritta dal pannello: vale anche per il lato dell'alzata
 function pdLarga(sc, i) { const e = sc.el && sc.el[i]; if (!e || !e.pi) return; const P = stP(sc).el[i], j = pdRiga(P); if (j < 0) return; e.pm = {...e.pm, [j]:f2(P.b)}; pdSistema(sc, i, pdFermi(sc, i), j); }
 // caselle dei lati: m = misurato, d = si ricava dagli altri, x = da prendere. Solo sul primo dei piani collegati
-function pdVoci() { const pl = piano(), out = []; if (!lOff('S')) (pl.stairs || []).forEach(st => { if (!pdC(st) || R.piani.find(p => (p.stairs || []).some(o => o.link === st.link)) !== pl) return; const S = stP(st), tr = stairPrims(st).tr;
+function pdVoci() { const pl = piano(), out = []; if (!lOff('S')) (pl.stairs || []).forEach((st, k) => { if (!pdC(st) && st.tipo !== 'lift' || R.piani.find(p => (p.stairs || []).some(o => o.link === st.link)) !== pl) return; if (st.tipo === 'lift') return out.push(...liftVoci(st, k)); const S = stP(st), tr = stairPrims(st).tr;
   st.el.forEach((e, i) => { const t = e.pi && (!st.el[i + 1] || st.el[i + 1].at) && tr.find(t => t.g && t.i === i + 1); if (!t) return; const P = S.el[i], G = pdVeri(P), pm = e.pm || {}, g = pdLegati(G, k => pdTorna(G, pm, k, TOL)), V = t.poly, o = pdArea(V) > 0 ? 1 : -1;
     V.forEach((a, j) => { const b = V[(j + 1) % V.length], m = (j + 1) % V.length, L = Math.hypot(b[0] - a[0], b[1] - a[1]), q = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = [-o * (b[1] - a[1]) / L, o * (b[0] - a[0]) / L], mis = num(pm[j]) > 0, c = pdStanza(q, n);
       out.push({pd:true, V:[a, b], n, H:true, face:q[1], a:q[0], b:q[0], sg:1, comp:c, hb:{kind:'pd', id:st.id, i, j, c}, val:mis ? num(pm[j]) : L, bad:mis && Math.abs(num(pm[j]) - L) > TOL,
         st:mis ? 'm' : [0, 1].every(x => Math.abs(G[m][x] - G[j][x]) < 1e-4 || g[x][m] === g[x][j]) ? 'd' : 'x'}); }); }); }); return out; }
-function pdCasella(it, occupato, presi) { const v = ui.view.s, cur = ui.guide && ui.guide.cur === it.k || ui.inl && ui.inl.key === it.k, viva = cur || ui.sel && ui.sel.k === 's' && ui.sel.id === it.hb.id || ui.scO === it.hb.id; if (ui.scP || it.st === 'd' && !viva || ui.perScheda && it.st !== 'm') return '';
-  const [a, b] = it.V.map(q => [SX(q[0]), SY(q[1])]), n = [it.n[0], -it.n[1]], M = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], K = ui.perScheda ? .72 : Math.max(.55, Math.min(1.15, v / 48)), F = 16 * K, H = Math.abs(n[1]) > 0.5, d = 5 + F * .6, col = cur ? 'var(--acc)' : it.bad ? 'var(--bad)' : it.st === 'm' ? 'var(--ink)' : it.st === 'd' ? 'var(--mut)' : 'var(--acc)';
+// misure dell'ascensore in pianta, come i lati del pianerottolo: cabina e porta da prendere; il vano, che spesso non si può misurare, resta presunto in grigio e si vede con l'ascensore scelto o da vicino
+const LIFT_MIS = {cx:'larghezza della cabina', cy:'profondità della cabina', pw:'larghezza della porta', pd:'porta: distanza dallo spigolo sinistro', ax:'larghezza interna del vano', ay:'profondità interna del vano'};
+function liftVoci(st, k) { const P = stP(st), F = liftForma(P), P0 = stairPrims(st), L = P0.lift, [a, b] = L.porte[0], [c0, , c2, c3] = L.cab, u = unitV(a, b), w = unitV(c0, c3), giu = w.map(z => -z), t = P.as, W = P.ax + 2 * t, D = P.ay + 2 * t, at = (x, y) => [0, 1].map(i => L.o[i] + u[i] * x + w[i] * y);
+  const dx = pdStanza(at(W, D / 2), u) >= 0, x = dx ? W : 0, c = [pdStanza(P0.center, giu), pdStanza(at(W / 2, 0), giu)].find(c => c >= 0) ?? -1;   // la profondità del vano sta dalla parte libera
+  return Object.entries({cx:[c3, c2, giu, F.cw], cy:[c0, c3, u, F.cd], pw:[a, b, giu, Math.hypot(b[0] - a[0], b[1] - a[1])], pd:[L.o, a, giu, F.g0], ax:[at(t, 0), at(W - t, 0), giu, P.ax], ay:[at(x, t), at(x, D - t), dx ? u : u.map(z => -z), P.ay]}).map(([f, [p, q, n, v]], j) => { const mis = num(st[f]) > 0, m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], vano = j > 3;
+    return {pd:true, lift:true, vano, V:[p, q], n, H:true, face:m[1], a:m[0], b:m[0], sg:1, comp:c, hb:{kind:'lift', id:st.id, f, i:90 + k, j, c}, val:mis ? num(st[f]) : v, bad:mis && Math.abs(num(st[f]) - v) > 0.005, st:mis ? 'm' : vano ? 'd' : 'x',
+      m:f === 'cy' ? [0, 1].map(i => c0[i] + (c3[i] - c0[i]) * 0.35) : null}; }); }   // m = la profondità della cabina sta verso la porta: in fondo c'è la larghezza
+// misura presa: v vuoto = torna presunta. Vale su tutti i piani e l'ascensore non si stacca dai muri che toccava
+function liftMisura(st, f, v) { const com = chCom(st); [st, ...linkedStairs(st)].forEach(o => { o[f] = v; }); chAssetta(st, com); if (v && liftVoci(st, 0).some(x => x.bad)) toast('Cabina o porta non entrano nel vano: controlla le misure in rosso.'); }
+const liftUndo = st => pushUndo(!!st && st.tipo === 'lift' && linkedStairs(st).length > 0);   // le misure sono di tutti i piani: Annulla li riporta tutti
+function pdCasella(it, occupato, presi) { const v = ui.view.s, cur = ui.guide && ui.guide.cur === it.k || ui.inl && ui.inl.key === it.k, viva = cur || ui.sel && ui.sel.k === 's' && ui.sel.id === it.hb.id || ui.scO === it.hb.id || it.vano && v >= 80; if (ui.scP || (it.st === 'd' || it.vano && !ui.perScheda) && !viva || ui.perScheda && it.st !== 'm' || it.lift && it.st === 'm' && v < 26 && !viva && !ui.perScheda) return '';   // ascensore da molto lontano: i numeri non ci stanno, restano i puntini da prendere
+  const [a, b] = it.V.map(q => [SX(q[0]), SY(q[1])]), n = [it.n[0], -it.n[1]], M = it.m ? [SX(it.m[0]), SY(it.m[1])] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], K = ui.perScheda ? .72 : Math.max(.55, Math.min(1.15, v / 48)), F = (it.lift ? 13.6 : 16) * K, H = Math.abs(n[1]) > 0.5, d = 5 + F * .6, col = cur ? 'var(--acc)' : it.bad ? 'var(--bad)' : it.st === 'm' ? 'var(--ink)' : it.st === 'd' ? 'var(--mut)' : 'var(--acc)';
   if (it.st === 'x' && !cur && v < 34) { const q = [M[0] + n[0] * 6, M[1] + n[1] * 6]; ui.pbb.push({box:[q[0] - 12, q[1] - 12, 24, 24], hb:it.hb}); return `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="3" fill="var(--acc)"/>`; }
   const t = it.st === 'x' ? '?' : f2(it.val), w = Math.max(26, t.length * F * .6), h = Math.max(24, F * 1.2), tw = t.length * F * .56, q = k => [M[0] + n[0] * k, M[1] + n[1] * k], bx = ([x, y]) => H ? [x - tw / 2, y - F / 2, tw, F] : [x - F / 2, y - tw / 2, F, tw];
-  const k = [0, .7, 1.4, 2.1, 2.8].map(z => d + z * F).concat(-d, -d - F).find(k => !occupato(bx(q(k)))) ?? d, [x, y] = q(k); presi.push(bx([x, y]));   /* verso l'interno finché è libero, se no appena fuori */ ui.pbb.push({box:H ? [x - w / 2, y - h / 2, w, h] : [x - h / 2, y - w / 2, h, w], hb:it.hb});
-  return (cur ? `<path d="M${a} L${b}" stroke="var(--acc)" stroke-width="10" stroke-opacity=".28" stroke-linecap="round" fill="none"/>` : '') + `<text ${H ? '' : `transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"`} x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${F.toFixed(1)}" font-weight="${it.st === 'd' ? 500 : 700}" text-anchor="middle" dominant-baseline="central" fill="${col}" paint-order="stroke" stroke="var(--cv)" stroke-width="3" pointer-events="none">${t}</text>`; }
+  if (it.hb.f === 'pd') { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, z = Math.max(0, w / 2 + 2 - l / 2) / l; [0, 1].forEach(i => { M[i] -= (b[i] - a[i]) * z; }); }   // più lunga del suo tratto: finisce dove comincia la porta, accanto alla larghezza
+  const k = [0, .7, 1.4, 2.1, 2.8].map(z => d + z * F).concat(-d, -d - F).find(k => !occupato(bx(q(k)))) ?? (it.lift && ui.perScheda && v < 34 ? null : it.hb.f === 'ax' ? d + 1.4 * F : d); if (k == null) return ''; const [x, y] = q(k); presi.push(bx([x, y]));   /* verso l'interno finché è libero, se no appena fuori */ ui.pbb.push({box:H ? [x - w / 2, y - h / 2, w, h] : [x - h / 2, y - w / 2, h, w], hb:it.hb});
+  return (cur ? `<path d="M${a} L${b}" stroke="var(--acc)" stroke-width="10" stroke-opacity=".28" stroke-linecap="round" fill="none"/>` : '') + `<text ${H || it.lift && t === '?' ? '' : `transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"`} x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${F.toFixed(1)}" font-weight="${it.st === 'd' ? 500 : 700}" text-anchor="middle" dominant-baseline="central" fill="${col}" paint-order="stroke" stroke="var(--cv)" stroke-width="3" pointer-events="none">${t}</text>`; }
 const pdStanza = (q, n) => G.compAt(q[0] + n[0] * 0.1, q[1] + n[1] * 0.1);
 // il lato j contiene l'alzata? (solo = è proprio l'alzata: non ha una misura sua)
 const pdAlz = (G, j, b, solo) => { const l = pdLato(G, j), t = [l.a[1], l.b[1]]; return Math.abs(l.a[0]) < 1e-4 && Math.abs(l.b[0]) < 1e-4 && Math.min(...t) < 1e-3 && Math.max(...t) > b - 1e-3 && (!solo || l.l < b + 1e-3); };
@@ -2251,7 +2262,7 @@ function scPannello(sc, el) { const P = stP(sc), pl = piano(), up = sc.dir !== '
 function newStair(tipo, cx, cy) {
   const st = {id:uid(), link:uid(), tipo, dir:'sale', rot:0, mano:'dx', x:0, y:0, b:'0,90', n:'16', a:'0,18', p:'0,27', n1:'8', pian:'', g:'0,10', D:'1,60', ang:'360', comune:false};
   if (tipo === 'asc') Object.assign(st, {b:'1,00', n:'18', nr:'3', na:'', ax:'1,50', ay:'1,50', as:'0,20', pw:'0,80', ps:'ing'});
-  if (tipo === 'lift') Object.assign(st, {as:'0,20', pw:'0,80'});   // vano vuoto: presunto finché non lo si misura
+  if (tipo === 'lift') st.as = '0,20';   // il resto vuoto: proposto finché non lo si misura
   const bb = stairPrims(st).bbox; st.x = r4(cx - (bb[2] - bb[0]) / 2); st.y = r4(cy - (bb[3] - bb[1]) / 2); return st;
 }
 /* ---- pilastri: pl.pil = [{id, f:'r' rettangolare | 't' tondo, a, b (lati in x e y), d (diametro), x, y (angolo in basso a sinistra), anc}].
@@ -3599,6 +3610,7 @@ function draw() {
     s += b.s; ui.pbb.push({box:b.box, hb}); });
   if (ui.perScheda && !lOff('H')) (pl.notes || []).forEach(n => { const b = notaBox(n); placed.push([b.x, b.y, b.w, b.h]); });   // in scheda nessun numero finisce sotto una nota
   if (Q0 && pl.cuore) s += Scrivi.quote(placed);
+  if (ui.perScheda && pl.cuore && v.s < 34) pdVoci().forEach(it => { const r = it.lift && it.st === 'm' && (pl.rooms || []).find(r => r._c === it.comp); if (r && (!ui.solo || ui.solo === r.cn)) ui.spostate.push(r.cn); });   // foglio in scala piccola: le misure dell'ascensore si leggono nella stanza ingrandita
   if (ui.placeDim && ui.dimHover) { const h = ui.dimHover, c = [X(h.x), Y(h.y)];
     if (h.seg) s += `<line x1="${X(h.seg[0][0])}" y1="${Y(h.seg[0][1])}" x2="${X(h.seg[1][0])}" y2="${Y(h.seg[1][1])}" stroke="var(--acc)" stroke-width="5" stroke-opacity=".3"/>`;
     s += h.snap === 'c' ? `<rect x="${c[0] - 6}" y="${c[1] - 6}" width="12" height="12" fill="none" stroke="var(--acc)" stroke-width="2"/>` : `<path d="M${c[0] - 6} ${c[1] - 6}L${c[0] + 6} ${c[1] + 6}M${c[0] + 6} ${c[1] - 6}L${c[0] - 6} ${c[1] + 6}" stroke="var(--acc)" stroke-width="2"/>`; }
@@ -3665,8 +3677,8 @@ function notaBox(n) { const lines = String(n.t || '').split('\n'), fs = ui.perSc
   return {lines, x:SX(n.x), y:SY(n.y), fs, u, w:(Math.max(40, ...lines.map(l => l.length * 7.3)) + 14) * u, h:(lines.length * 17 + 10) * u}; }
 // in scheda il nome e i m² non toccano i muri né le note: se al centro non ci stanno si spostano nel punto più vicino dove ci stanno
 function labPt(r, cc, fs) { const c = cc.label, v = ui.view.s, w = Math.max(String(r.nome || '').length * fs * .6, fs * 4) / 2 / v, h = fs * 1.2 / v;
-  // il nome fa posto alle larghezze e alle quote sui fili: un numero preso non deve sparire sotto il nome
-  const mis = piano().cuore ? piano().cuore.mis : [], Q = (G.dims || []).filter(x => x.d.cu && x.d.id[1] === 'd' && (mis[+x.d.id.slice(2)] || {}).fili).map(x => [0, 1].flatMap(k => [Math.min(x.a[k], x.b[k]), Math.max(x.a[k], x.b[k])])), m = 24 * (ui.bk || 1) / v, copre = p => Q.some(q => p[0] + w > q[0] - m && p[0] - w < q[1] + m && p[1] + h > q[2] - m && p[1] - h < q[3] + m);
+  // il nome fa posto alle larghezze, alle quote sui fili e all'ascensore con le sue misure: un numero preso non deve sparire sotto il nome
+  const mis = piano().cuore ? piano().cuore.mis : [], Q = (G.dims || []).filter(x => x.d.cu && x.d.id[1] === 'd' && (mis[+x.d.id.slice(2)] || {}).fili).map(x => [0, 1].flatMap(k => [Math.min(x.a[k], x.b[k]), Math.max(x.a[k], x.b[k])])).concat(lOff('S') ? [] : (piano().stairs || []).filter(s => s.tipo === 'lift').map(s => { const b = stairPrims(s).bbox; return [b[0] - .25, b[2] + .25, b[1] - .25, b[3] + .25]; })), m = 24 * (ui.bk || 1) / v, copre = p => Q.some(q => p[0] + w > q[0] - m && p[0] - w < q[1] + m && p[1] + h > q[2] - m && p[1] - h < q[3] + m);
   if (!ui.perScheda && !copre(c)) return c;
   const N = ui.solo ? [] : (piano().notes || []).map(notaBox), ok = p => [-1, 0, 1].every(i => [-1, 0, 1].every(j => G.compAt(p[0] + i * w, p[1] + j * h) === r._c)) && !copre(p) && !N.some(b => SX(p[0] + w) > b.x && SX(p[0] - w) < b.x + b.w && SY(p[1] - h) > b.y && SY(p[1] + h) < b.y + b.h); if (ok(c)) return c;
   for (let d = .05; d < 3; d += .05) for (let i = 0; i < 16; i++) { const p = [c[0] + d * Math.cos(i * Math.PI / 8), c[1] + d * Math.sin(i * Math.PI / 8)]; if (ok(p)) return p; } return c; }
@@ -3680,7 +3692,7 @@ function mbox(tx, ty, H, val, m, bad, edit, sel, o = {}) {
   if (txt) s += `<text x="${tx}" y="${ty}" font-size="${(11 * K).toFixed(1)}" text-anchor="middle" dominant-baseline="central" fill="${bad ? 'var(--bad)' : m && !o.prop ? 'var(--ink)' : 'var(--mut)'}" font-weight="${bad || sel ? 700 : m && !o.prop ? 600 : 400}" ${o.prop ? 'font-style="italic"' : ''} ${H ? '' : `transform="rotate(-90 ${tx} ${ty})"`}>${esc(txt)}</text>`;
   return {s, box};
 }
-const hbKey = hb => hb.kind === 'c' ? Scrivi.chiave(hb) : hb.kind === 'pd' ? 'pd:' + hb.id + ':' + hb.i + ':' + hb.j : hb.kind === 'pil' ? 'pil:' + hb.id + ':' + hb.ax + ':' + hb.s : hb.kind === 'ob' ? 'ob:' + hb.id : hb.kind === 'par' ? 'par:' + hb.id + ':' + hb.sd : hb.kind === 'il' ? 'il:' + hb.id : hb.kind === 'w2' ? 'w2:' + hb.ap : hb.kind === 'ris' ? 'ris:' + hb.ap : hb.kind === 'sp' ? 'sp:' + hb.rk + ':' + hb.side : hb.kind === 'p' ? 'p:' + hb.rk + ':' + (hb.nx || 'fine') : hb.kind === 'w' ? 'w:' + hb.ap : hb.kind === 'q' ? 'q:' + hb.id : hb.key;
+const hbKey = hb => hb.kind === 'c' ? Scrivi.chiave(hb) : hb.kind === 'pd' ? 'pd:' + hb.id + ':' + hb.i + ':' + hb.j : hb.kind === 'lift' ? 'lift:' + hb.id + ':' + hb.f : hb.kind === 'pil' ? 'pil:' + hb.id + ':' + hb.ax + ':' + hb.s : hb.kind === 'ob' ? 'ob:' + hb.id : hb.kind === 'par' ? 'par:' + hb.id + ':' + hb.sd : hb.kind === 'il' ? 'il:' + hb.id : hb.kind === 'w2' ? 'w2:' + hb.ap : hb.kind === 'ris' ? 'ris:' + hb.ap : hb.kind === 'sp' ? 'sp:' + hb.rk + ':' + hb.side : hb.kind === 'p' ? 'p:' + hb.rk + ':' + (hb.nx || 'fine') : hb.kind === 'w' ? 'w:' + hb.ap : hb.kind === 'q' ? 'q:' + hb.id : hb.key;
 function roomRects(cc) {
   const v = ui.view; if (cc.ring) return `<path d="M${cc.ring.map(p => SX(p[0]).toFixed(1) + ' ' + SY(p[1]).toFixed(1)).join(' L')} Z"/>`;
   if (cc.isRect) { const b = cc.bbox; return `<rect x="${SX(b[0])}" y="${SY(b[3])}" width="${(b[2] - b[0]) * v.s}" height="${(b[3] - b[1]) * v.s}"/>`; }
@@ -3754,7 +3766,7 @@ function bindCanvas() {
       Mano.punti(e, pos).forEach(q => { const l = inkS[inkS.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) >= 1) inkS.push(q); }); Mano.vivo(inkS, INKC[ui.inkc || 0]); inkHold(p, inkS); return; }
     if (gom && ptrs.size === 1) { const a = gom.p, n = Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / 8) || 1; for (let i = 1; i <= n; i++) gomAt([a[0] + (p[0] - a[0]) * i / n, a[1] + (p[1] - a[1]) * i / n], gom); gom.p = p; return; }
     if (pinch && ptrs.size >= 2) { ui.prima = null; const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; ui.view.s = Math.max(6, Math.min(400, pinch.s * d / pinch.d)); ui.view.x = pinch.wx - mx / ui.view.s; ui.view.y = pinch.wy - (ui.H - my) / ui.view.s; draw(); return; }
-    if (boxTap) { if (Math.hypot(p[0] - boxTap.p[0], p[1] - boxTap.p[1]) > 8) { const lq = ui.mode !== 'draw' && piano().cuore && Scrivi.linea(boxTap.hb); if (lq) dmDrag = {d:lq, p0:boxTap.p, o0:lq.o, moved:false}; else if (boxTap.hb.kind === 'q' && ui.mode !== 'draw') { const d = (piano().dims || []).find(x => x.id === boxTap.hb.id); if (d) dmDrag = {d, p0:boxTap.p, o0:d.o, moved:false}; } else if (ui.mode === 'select') { pan = {p:boxTap.p, vx:ui.view.x, vy:ui.view.y, moved:true}; } else if (SC_PEN(ui.placeSc) && !(ui.penSeen && e.pointerType === 'touch')) scDrag = {nuovo:true, comp:true, p0:boxTap.p, pts:[boxTap.p]}; boxTap = null; } else return; }
+    if (boxTap) { if (Math.hypot(p[0] - boxTap.p[0], p[1] - boxTap.p[1]) > 8) { const lq = ui.mode !== 'draw' && piano().cuore && Scrivi.linea(boxTap.hb); if (lq) dmDrag = {d:lq, p0:boxTap.p, o0:lq.o, moved:false}; else if (boxTap.hb.kind === 'q' && ui.mode !== 'draw') { const d = (piano().dims || []).find(x => x.id === boxTap.hb.id); if (d) dmDrag = {d, p0:boxTap.p, o0:d.o, moved:false}; } else if (boxTap.hb.kind === 'lift' && boxTap.hb.j < 2 && ui.mode === 'select' && !ui.placeSc && lUse('S')) { const st = piano().stairs.find(x => x.id === boxTap.hb.id); scDrag = {st, p0:boxTap.p, x0:num(st.x), y0:num(st.y), moved:false}; } else if (ui.mode === 'select') { pan = {p:boxTap.p, vx:ui.view.x, vy:ui.view.y, moved:true}; } else if (SC_PEN(ui.placeSc) && !(ui.penSeen && e.pointerType === 'touch')) scDrag = {nuovo:true, comp:true, p0:boxTap.p, pts:[boxTap.p]}; boxTap = null; } else return; }
     if (dmDrag) { const dx = p[0] - dmDrag.p0[0], dy = p[1] - dmDrag.p0[1];
       if (!dmDrag.moved && Math.hypot(dx, dy) > 5) { pushUndo(); dmDrag.moved = true; }
       if (dmDrag.moved) { dmDrag.d.o = r4(dmDrag.o0 + (dmDrag.d.H ? -dy : dx) / ui.view.s); draw(); } return; }
@@ -3806,7 +3818,7 @@ function bindCanvas() {
         snapStair(d.st); anchorStair(pl, d.st, false); undemo(); update(true); return; }
       if (d.comp && ui.scP) { d.pts.push(p); pdTratto(d.pts); return; }
       if (d.comp) { const g = ui.scGhost; ui.scGhost = null; if (!g && ui.placeSc === 'comp' && scAperta() && Math.hypot(p[0] - d.p0[0], p[1] - d.p0[1]) > 20) { toast('Da quella parte il pianerottolo non ha un bordo dritto da cui far partire la rampa.'); draw(); scBar(); return; } if (g) (g.tipo === 'comp' ? scPosa : chPosa)(g); else scTocca([WX(p[0]), WY(p[1])]); return; }
-      if (d.nuovo) { const st = ui.scGhost; ui.scGhost = null; if (ui.apCat !== 'scale') ui.placeSc = false; updTools(); if (!st) return; pushUndo(); undemo(); snapStair(st); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); update(true); toast(st.tipo === 'lift' ? 'Ascensore posato. Con «Seleziona» toccalo per le misure del vano e per girare la porta.' : 'Scala posata. Con «Seleziona» toccala per tipo, verso e misure.'); return; }
+      if (d.nuovo) { const st = ui.scGhost; ui.scGhost = null; if (ui.apCat !== 'scale') ui.placeSc = false; updTools(); if (!st) return; pushUndo(); undemo(); snapStair(st); anchorStair(pl, st); (pl.stairs = pl.stairs || []).push(st); update(true); toast(st.tipo === 'lift' ? 'Ascensore posato. Tocca i suoi «?» in pianta per le misure; con «Seleziona» toccalo per girare la porta.' : 'Scala posata. Con «Seleziona» toccala per tipo, verso e misure.'); return; }
       if (!d.moved) { ui.sel = {k:'s', id:d.st.id}; draw(); renderSide(); return; }
       pl.walls.forEach(w => (w.ap || []).forEach(ap => { if (ap.sc === d.st.id && pl.cuore) pl.cuore.par = pl.cuore.par.filter(p => p.a.ap !== ap.cu && p.b.ap !== ap.cu); else if (ap.sc === d.st.id && ap.pos) { delete ap.pos; ap.dp = true; } }));
       snapStair(d.st); anchorStair(pl, d.st, false); undemo(); update(true); return; }
@@ -4066,7 +4078,7 @@ function openInline(hb) {
   if (R.chiuso) return;
   closeInline(true);
   const pl = piano(), cv = $('#cv'), b = hb.box, inp = document.createElement('input'), kind = hb.kind || 'r';
-  const apOf = id => { const f = dimAp(pl, id); return f ? f.ap : null; };
+  const apOf = id => { const f = dimAp(pl, id); return f ? f.ap : null; }, liftDi = () => (pl.stairs || []).find(x => x.id === hb.id);
   // valore di partenza: la misura già presa (le proposte e quelle ricavate restano come suggerimento grigio)
   let old = '', ph = 'm'; if (pl.cuore && Scrivi.occupato()) return;
   const cu = kind === 'c' ? Scrivi.info(hb) : null; if (kind === 'c' && !cu) return; if (cu) { old = cu.old; ph = cu.ph; }
@@ -4078,12 +4090,13 @@ function openInline(hb) {
   else if (kind === 'q') { const d = (pl.dims || []).find(x => x.id === hb.id); old = d ? d.v || '' : ''; }
   else if (kind === 'pil') { const p = (pl.pil || []).find(x => x.id === hb.id), m = p && p.anc && p.anc[hb.ax] && p.anc[hb.ax].m; old = m && m.s === hb.s ? m.v : ''; }
   else if (kind === 'pd') { const it = pdVoci().find(x => hbKey(x.hb) === hbKey(hb)); if (!it) return; const e = (pl.stairs || []).find(x => x.id === hb.id).el[hb.i]; old = (e.pm || {})[hb.j] || ''; ph = it.st === 'd' ? 'dalle altre ' + f2(it.val) : 'm'; hb.P = it.V; hb.lar = pdAlz(pdVeri(stP((pl.stairs || []).find(x => x.id === hb.id)).el[hb.i]), hb.j, stP((pl.stairs || []).find(x => x.id === hb.id)).el[hb.i].b, true); }
+  else if (kind === 'lift') { const it = pdVoci().find(x => hbKey(x.hb) === hbKey(hb)); if (!it) return; old = liftDi()[hb.f] || ''; ph = 'prop. ' + stPh(liftDi())[hb.f]; hb.P = it.V; }
   else if (kind === 'par') { old = ''; ph = 'm'; }
   else if (kind === 'ob') { const w = pl.walls.find(x => x.id === hb.id), F = G.oblFace.get(hb.id); old = w && w.mis || ''; ph = F ? 'prop. ' + f2(F[w.rif === 'est' || w.rif === 'asse' ? w.rif : 'int']) : 'm'; }
   else if (kind === 'il') { const k = (pl.ink || []).find(x => x.id === hb.id); old = k && k.v || ''; ph = k ? 'prop. ' + f2(lnLen(k)) : 'm'; }
   const spR = kind === 'sp' ? (G.runs || []).find(x => x.key === hb.rk) : null, spSt = kind === 'sp' ? (pl.stairs || []).find(x => x.id === hb.st) : null, spAx = spR && (spR.H ? 'x' : 'y');
   if (kind === 'sp' && spSt && spSt.anc && spSt.anc[spAx] && spSt.anc[spAx].m && spSt.anc[spAx].m.k === hb.rk && spSt.anc[spAx].m.side === hb.side) old = spSt.anc[spAx].m.v;
-  const sub = cu ? cu.sub : kind === 'pd' ? (hb.lar ? 'Larghezza della rampa ' + (hb.i + 1) : 'Pianerottolo · lato') : kind === 'pil' ? 'Pilastro · distanza dal muro ' + (hb.ax === 'x' ? (hb.s > 0 ? 'a sinistra' : 'a destra') : (hb.s > 0 ? 'sotto' : 'sopra')) : kind === 'ob' ? (() => { const w = pl.walls.find(x => x.id === hb.id); return 'Muro obliquo · lunghezza ' + (w && w.rif === 'est' ? 'della faccia esterna' : w && w.rif === 'asse' ? "dell'asse" : 'della faccia interna'); })() : kind === 'par' ? 'Parallela · distanza dalla linea' : kind === 'il' ? 'Linea · lunghezza (resta fermo il punto da cui sei partito)' : kind === 'sp' ? (hb.side === 'a' ? 'Parziale · dal muro al primo gradino (o al bordo della scala)' : 'Parziale · dalla scala al muro') : kind === 'w' ? (() => { const ap = apOf(hb.ap); return ap && ap.tipo === 'finestra' && ap.inc ? 'Finestra incassata · luce (parte stretta, dove sta l\'infisso)' : 'Larghezza del vano'; })() : kind === 'w2' ? 'Finestra incassata · larghezza della parte larga' : kind === 'ris' ? (() => { const f = dimAp(pl, hb.ap), I = f && G.T.info.get(f.w.id); return 'Finestra incassata · risega ' + (I && !I.H ? 'in basso' : 'a sinistra') + ': dal bordo largo al bordo della luce'; })() : kind === 'q' ? ((pl.dims || []).some(x => x.id === hb.id && x.dg) ? 'Diagonale tra due spigoli' : 'Quota libera') : kind === 'p' ? (hb.last ? 'Parziale · ultimo tratto del lato' : 'Parziale · tratto di muro') : hb.fac ? 'Totale esterno della facciata' :
+  const sub = cu ? cu.sub : kind === 'pd' ? (hb.lar ? 'Larghezza della rampa ' + (hb.i + 1) : 'Pianerottolo · lato') : kind === 'lift' ? 'Ascensore · ' + LIFT_MIS[hb.f] : kind === 'pil' ? 'Pilastro · distanza dal muro ' + (hb.ax === 'x' ? (hb.s > 0 ? 'a sinistra' : 'a destra') : (hb.s > 0 ? 'sotto' : 'sopra')) : kind === 'ob' ? (() => { const w = pl.walls.find(x => x.id === hb.id); return 'Muro obliquo · lunghezza ' + (w && w.rif === 'est' ? 'della faccia esterna' : w && w.rif === 'asse' ? "dell'asse" : 'della faccia interna'); })() : kind === 'par' ? 'Parallela · distanza dalla linea' : kind === 'il' ? 'Linea · lunghezza (resta fermo il punto da cui sei partito)' : kind === 'sp' ? (hb.side === 'a' ? 'Parziale · dal muro al primo gradino (o al bordo della scala)' : 'Parziale · dalla scala al muro') : kind === 'w' ? (() => { const ap = apOf(hb.ap); return ap && ap.tipo === 'finestra' && ap.inc ? 'Finestra incassata · luce (parte stretta, dove sta l\'infisso)' : 'Larghezza del vano'; })() : kind === 'w2' ? 'Finestra incassata · larghezza della parte larga' : kind === 'ris' ? (() => { const f = dimAp(pl, hb.ap), I = f && G.T.info.get(f.w.id); return 'Finestra incassata · risega ' + (I && !I.H ? 'in basso' : 'a sinistra') + ': dal bordo largo al bordo della luce'; })() : kind === 'q' ? ((pl.dims || []).some(x => x.id === hb.id && x.dg) ? 'Diagonale tra due spigoli' : 'Quota libera') : kind === 'p' ? (hb.last ? 'Parziale · ultimo tratto del lato' : 'Parziale · tratto di muro') : hb.fac ? 'Totale esterno della facciata' :
     (() => { const r = (G.runs || []).find(x => x.key === hb.key); if (!r) return 'Lato del muro'; const c = r.comp >= 0 && G.comps[r.comp] && G.comps[r.comp].rec ? ' · ' + G.comps[r.comp].rec.nome : ''; return (r.chain ? 'Totale del lato · ' : '') + tipoNome(r.walls[0]) + ', ' + latoNome(r) + c; })();
   const gdx = ui.guide ? `Misura guidata · ${ui.guide.left} da prendere · ` : '', key = hbKey(hb), bx = hb.box || ((ui.pbb || []).find(b => hbKey(b.hb) === key) || {}).box;
   let done = false;
@@ -4093,16 +4106,17 @@ function openInline(hb) {
   const valido = v => cu && (hb.t === 'h' || hb.t === 'dav') ? num(v) >= (hb.t === 'h' ? .01 : 0) && num(v) < 10 : (kind === 'c' && hb.t === 'p') || kind === 'p' || kind === 'sp' || kind === 'ris' || kind === 'pil' ? num(v) >= 0 : num(v) > 0;
   const commit = (v, avanti) => {
     if (done) return;
-    if (avanti && !ui.guide) { const r = cu ? (pl.rooms || []).find(z => z.cn === hb.r) : null, f = [...focusComps()]; ui.guide = {skip:new Set(), room:kind === 'pd' ? hb.c : r ? r._c : f.length ? f[0] : null, cur:key, ap:hb.ap, pd:kind === 'pd'}; }   // da qui in poi è «Prossima»
+    if (avanti && !ui.guide) { const r = cu ? (pl.rooms || []).find(z => z.cn === hb.r) : null, f = [...focusComps()]; ui.guide = {skip:new Set(), room:kind === 'pd' || kind === 'lift' ? hb.c : r ? r._c : f.length ? f[0] : null, cur:key, ap:hb.ap, pd:kind === 'pd' || kind === 'lift'}; }   // da qui in poi è «Prossima»
     via(!!ui.guide); const uguale = v === old || (v && old && num(v) === num(old));
     if (cu && uguale && Scrivi.ripensa(hb)) return;   // misura in attesa confermata: si riapre la sua domanda
     if (uguale) { draw(); if (ui.guide) { ui.guide.skip.add(ui.guide.cur); setTimeout(guideNext, 30); } return; }
     if (cu) { if (Scrivi.scrivi(hb, v) === false) openInline(hb); return; }   // rifiutata (larghezza che non ci sta): si corregge subito
-    pushUndo(); undemo();
+    if (kind === 'lift') liftUndo(liftDi()); else pushUndo(); undemo();
     if (kind === 'r') setMeasure(pl, 'r', hb.key, v);
     else if (kind === 'q') setMeasure(pl, 'q', hb.id, v);
     else if (kind === 'pil') { const p = (pl.pil || []).find(x => x.id === hb.id); if (p) setPilDist(p, hb.ax, hb.s, v); }
     else if (kind === 'pd') pdMisura((pl.stairs || []).find(x => x.id === hb.id), hb.i, hb.j, v);
+    else if (kind === 'lift') liftMisura(liftDi(), hb.f, v);
     else if (kind === 'ob') setMeasure(pl, 'o', hb.id, v);
     else if (kind === 'par') { const src = (pl.ink || []).find(x => x.id === hb.id); if (src && v) { pushUndo(); parMake(src, hb.sd, v); } }
     else if (kind === 'il') { const k = (pl.ink || []).find(x => x.id === hb.id); if (k) { if (v) lnSetLen(k, v); else delete k.v; } }
@@ -4963,7 +4977,7 @@ function renderSide() {
       <div class="grid">${I('ax', 'Vano: larghezza interna (m)')}${I('ay', 'Vano: profondità interna (m)')}${I('as', 'Spessore pareti del vano (m)')}
         <div style="align-self:end"><button id="bRotS">↻ Ruota 90°</button></div></div>
       <div class="info" id="sInfo">${stInfo(sc)}</div>
-      <div class="info">In grigio i valori proposti: scrivi quelli misurati. Lo spigolo sinistro è quello esterno del vano, guardando la porta dal pianerottolo. Per cambiare lato alla porta usa «Ruota 90°». Il vano si toglie dalla superficie calpestabile.</div>
+      <div class="info">Le misure si scrivono anche in pianta, toccando «?» o il numero. In grigio i valori proposti. Lo spigolo sinistro è quello esterno del vano, guardando la porta dal pianerottolo. Per cambiare lato alla porta usa «Ruota 90°». Il vano si toglie dalla superficie calpestabile.</div>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button id="bLinkS">Riporta al piano superiore</button><button id="bLinkAll">Riporta su tutti i piani sopra</button>
       <label class="chk"><input type="checkbox" id="cVano" ${ui.copyVano !== false ? 'checked' : ''}> anche i muri attorno</label></div>
       <p class="hint">Trascinalo con «Seleziona» per spostarlo: si accosta ai muri attorno. Le pareti del vano vanno nello script sul layer dei muri perimetrali; cabina, croce e porta sul layer dei tramezzi.</p>`;
@@ -5587,7 +5601,7 @@ document.addEventListener('click', e => {
   if (id === 'bAddAp') { pushUndo(); w.ap.push({id:uid(), tipo:'finestra', d:'', l:'', h:'', dav:'', inv:false}); update(true); return; }
   const rm = e.target.closest('[data-rmap]'); if (rm && pl.cuore) return Scrivi.togliAp(rm.dataset.rmap); if (rm) { pushUndo(); w.ap = w.ap.filter(x => x.id !== rm.dataset.rmap); update(true); }
 });
-document.addEventListener('focusin', e => { if (e.target.dataset && (e.target.dataset.w || e.target.dataset.r || e.target.dataset.n || e.target.dataset.fac || e.target.dataset.faci || e.target.dataset.run || e.target.dataset.st || e.target.dataset.sci || e.target.dataset.pi || e.target.dataset.sk || e.target.dataset.q)) pushUndo(); });
+document.addEventListener('focusin', e => { if (e.target.dataset && (e.target.dataset.w || e.target.dataset.r || e.target.dataset.n || e.target.dataset.fac || e.target.dataset.faci || e.target.dataset.run || e.target.dataset.st || e.target.dataset.sci || e.target.dataset.pi || e.target.dataset.sk || e.target.dataset.q)) liftUndo(e.target.dataset.st && ui.sel && (piano().stairs || []).find(x => x.id === ui.sel.id)); });
 document.addEventListener('input', e => {
   const t = e.target, pl = piano();
   if (t.id === 'iNord') { const a = num(t.value); if (isFinite(a)) { undemo(); R.nordAng = String(((a % 360) + 360) % 360).replace('.', ','); draw(); save(); } return; }
@@ -5611,7 +5625,7 @@ document.addEventListener('input', e => {
   else if (t.dataset.sci) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id), [i, f] = t.dataset.sci.split(':'); if (!sc || !sc.el || !sc.el[i]) return; const com = JSON.parse(JSON.stringify(sc)), chC = (f === 'b' || pdC(sc)) && chCom(sc); undemo();
     if (f === 'q') sc.el[i].at.q = Math.max(0, num(t.value) || 0); else sc.el[i][f] = t.value; if (f === 'b') pdLarga(sc, +i); delete sc.ed; if (chC) { linkedStairs(sc).forEach(o => { o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; }); chAssetta(sc, chC); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); return; } scFermo(com, sc); anchorStair(pl, sc); linkedStairs(sc).forEach(o => { const c = JSON.parse(JSON.stringify(o)); o.el = JSON.parse(JSON.stringify(sc.el)); delete o.ed; scFermo(c, o); }); update(false); const si = $('#sInfo'); if (si) si.innerHTML = stInfo(sc); }
   else if (t.dataset.st) { const sc = ui.sel && ui.sel.k === 's' && (pl.stairs || []).find(x => x.id === ui.sel.id); if (!sc) return; undemo();
-    const f = t.dataset.st, chC = (sc.el ? f === 'b' : sc.tipo === 'chiocciola' && ['D', 'ang', 'n', 'mano'].includes(f)) && chCom(sc); sc[f] = t.type === 'checkbox' ? t.checked : t.value; if (f === 'b' && pdC(sc)) { pdLarga(sc, 0); linkedStairs(sc).forEach(o => { o.el = JSON.parse(JSON.stringify(sc.el)); }); }
+    const f = t.dataset.st, chC = (sc.el ? f === 'b' : sc.tipo === 'lift' || sc.tipo === 'chiocciola' && ['D', 'ang', 'n', 'mano'].includes(f)) && chCom(sc); sc[f] = t.type === 'checkbox' ? t.checked : t.value; if (f === 'b' && pdC(sc)) { pdLarga(sc, 0); linkedStairs(sc).forEach(o => { o.el = JSON.parse(JSON.stringify(sc.el)); }); }
     if (f === 'tipo' && sc.ed && Object.keys(sc.ed).length) { delete sc.ed; edSync(sc); ui.stEd = null; ui.stK = null; toast('Cambiato il tipo: i gradini ritoccati sono tornati alla forma automatica (Annulla per riaverli).'); }
     if (SC_SYNC.includes(f)) linkedStairs(sc).forEach(o => { o[f] = sc[f]; });
     const on = di => (R.piani[R.cur + di] && (R.piani[R.cur + di].stairs || []).find(o => o.link === sc.link)) || null;
