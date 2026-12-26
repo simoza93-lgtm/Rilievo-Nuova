@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
     st([[0,0],[6,0],[6,4],[0,4],[0,0]], 'P'); ui.mode = 'select'; update(true); draw(); });
   const out = {};
   await p.click('[data-cat="scale"]'); await p.click('#appan [data-ap="sc:lift"]');
-  { const bx = await p.evaluate(()=>{ const r = $('#svg').getBoundingClientRect(); return [r.left + SX(1.25), r.top + SY(1.2)]; }); await p.mouse.move(bx[0], bx[1]); await p.mouse.down(); await p.mouse.move(bx[0] + 6, bx[1], {steps:3}); await p.mouse.up(); await p.waitForTimeout(150); }
+  { const bx = await p.evaluate(()=>{ const r = $('#svg').getBoundingClientRect(); return [r.left + SX(1.25), r.top + SY(1.2)]; }); await p.mouse.move(bx[0], bx[1]); await p.mouse.down(); await p.mouse.move(bx[0] + 6, bx[1], {steps:3}); await p.mouse.up(); await p.waitForTimeout(150); await p.evaluate(() => { const s = piano().stairs[0]; while (s.rot) rotateStair(s); update(true); }); }   // qui la porta in basso: posata nell'angolo guarda la parte libera
   const info = () => p.evaluate(() => { const s = piano().stairs[0], P = stairPrims(s), r2 = v => +v.toFixed(2), d = P.lift.door[0];
     return {tipo:s.tipo, ingombro:[r2(P.bbox[0]), r2(P.bbox[1]), r2(P.bbox[2]), r2(P.bbox[3])], pareti:P.lift.walls.flat().length, frecce:P.arrs.length, numeri:P.nums.length,
       porta:Math.abs(d[1][0] - d[0][0]) > Math.abs(d[1][1] - d[0][1]) ? (d[0][1] < (P.bbox[1] + P.bbox[3]) / 2 ? 'sotto' : 'sopra') : (d[0][0] < (P.bbox[0] + P.bbox[2]) / 2 ? 'sinistra' : 'destra'),
