@@ -3176,7 +3176,7 @@ function fit(sopra = 0) {
   const pan = sopra || ui.apCat && !((R && R.vrot) || 0) && ui.W > 600 ? 200 : 0, W = ui.W - pan;
   const qf = quoteFuori(pl); if (qf) bb = [Math.min(bb[0], qf.E[0]), Math.min(bb[1], qf.E[1]), Math.max(bb[2], qf.E[2]), Math.max(bb[3], qf.E[3])];
   const m = 1.5 + (qf ? qf.max * 0.45 : 0); let s = Math.min(W / (bb[2] - bb[0] + 2 * m), ui.H / (bb[3] - bb[1] + 2 * m));
-  if (qf && pl.cuore && qf.lati) for (let i = 0; i < 4; i++) { const p = Scrivi.filaFuori(qf.max, s) + 22; if (p > m * s) s = Math.max(6, Math.min((W - 2 * p) / (bb[2] - bb[0]), (ui.H - 2 * p) / (bb[3] - bb[1]))); }   // da lontano le file hanno un passo minimo in pixel: devono restare nel foglio
+  if (qf && pl.cuore && qf.lati) for (let i = 0; i < 4; i++) { const p = Scrivi.filaFuori(qf.max, s) + 26; if (p > m * s) s = Math.max(6, Math.min((W - 2 * p) / (bb[2] - bb[0]), (ui.H - 2 * p) / (bb[3] - bb[1]))); }   // da lontano le file hanno un passo minimo in pixel: devono restare nel foglio
   ui.view = {s, x:(bb[0] + bb[2]) / 2 - W / 2 / s, y:(bb[1] + bb[3]) / 2 - ui.H / 2 / s};
 }
 const SX = x => (x - ui.view.x) * ui.view.s, SY = y => ui.H - (y - ui.view.y) * ui.view.s;
@@ -3188,7 +3188,8 @@ function rotView(d) { closeInline(true); const cx = WX(ui.W / 2), cy = WY(ui.H /
   ui.view.x = cx - ui.W / 2 / ui.view.s; ui.view.y = cy - ui.H / 2 / ui.view.s; draw(); if (piano().cuore) renderMsgs(); save(); }
 // scritte sempre leggibili: con la vista girata, quelle che finirebbero capovolte si girano di 180° sul loro punto
 function uprightTexts(g) { const q = (R && R.vrot) || 0; if (!q || !g) return;
-  g.querySelectorAll('text').forEach(t => { const m = /rotate\(\s*(-?[\d.]+)/.exec(t.getAttribute('transform') || ''); let a = (m ? +m[1] : 0) + q * 90; a = ((a % 360) + 540) % 360 - 180;
+  g.querySelectorAll('.cuq').forEach(t => t.setAttribute('transform', t.getAttribute('transform').replace(/rotate\((-?[\d.]+)\)/, (m, a) => { const v = (((+a + q * 90) % 360) + 540) % 360 - 180; return v >= 90 || v <= -180 + 1e-6 ? `rotate(${+a + 180})` : m; })));   // le quote del cuore girano tutte intere, col lucchetto
+  g.querySelectorAll('text').forEach(t => { if (t.closest('.cuq')) return; const m = /rotate\(\s*(-?[\d.]+)/.exec(t.getAttribute('transform') || ''); let a = (m ? +m[1] : 0) + q * 90; a = ((a % 360) + 540) % 360 - 180;
     if (a >= 90 || a <= -180 + 1e-6) { const pv = (t.getAttribute('data-pv') || '').split(' '), x = pv[1] ? pv[0] : t.getAttribute('x') || 0, y = pv[1] ? pv[1] : t.getAttribute('y') || 0; t.setAttribute('transform', ((t.getAttribute('transform') || '') + ` rotate(180 ${x} ${y})`).trim()); } }); }
 function zoomAt(f, px, py) { ui.prima = null; const wx = WX(px), wy = WY(py); ui.view.s = Math.max(6, Math.min(400, ui.view.s * f)); ui.view.x = wx - px / ui.view.s; ui.view.y = wy - (ui.H - py) / ui.view.s; draw(); }
 // zoom sul disegno, sopra il tasto del piano: la lente apre lo slider (scala logaritmica tra i limiti 6 e 400)
@@ -5728,7 +5729,7 @@ function schedaPiante(pagina, dettagli) {
       const voci = pl.cuore ? Scrivi.voci() : [], p = {nome:pl.nome, tab:schedaTab(pl), manca:voci.length, vera:!!pl.walls.length && !voci.some(v => v.hb.t !== 'h' && v.hb.t !== 'dav') && (!pl.cuore || !Scrivi.aperte().length)};
       for (const den of [50, 75, 100, 200, 500, 1000, 5000]) {
         const s = 1000 / den * PXMM; ui.view = {s, x:c[0] - L / 2 / s, y:c[1] - L / 2 / s}; draw();
-        p.den = den; p.svg = `<svg viewBox="0 0 ${L} ${L}" width="${L}" height="${L}">${svg.innerHTML.replace(/ id="[^"]*"/g, '')}</svg>`; p.rosse = /class="cuq" color="var\(--bad\)"/.test(p.svg);
+        p.den = den; p.svg = `<svg viewBox="0 0 ${L} ${L}" width="${L}" height="${L}">${svg.innerHTML.replace(/ id="[^"]*"/g, '')}</svg>`; p.rosse = /class="cuq" color="var\(--bad\)"/.test(p.svg); p.fuori = !!pl.cuore && Scrivi.fuori().some(z => z.det && !z.m);
         const m = document.createElement('div'); m.innerHTML = p.svg; T.box.replaceChildren(m); const O = m.firstChild.getBoundingClientRect(), E = [1e9, 1e9, -1e9, -1e9];
         m.querySelectorAll('line,rect,circle,path,polygon,polyline,text').forEach(e => { const r = e.getBoundingClientRect(); if (!r.width && !r.height) return; E[0] = Math.min(E[0], r.left - O.left); E[1] = Math.min(E[1], r.top - O.top); E[2] = Math.max(E[2], r.right - O.left); E[3] = Math.max(E[3], r.bottom - O.top); });
         const w = Math.ceil(E[2] - E[0] + 8), h = Math.ceil(E[3] - E[1] + 8);
@@ -5779,7 +5780,7 @@ async function schedaHTML() {
   const breve = [R.indirizzo, ['Foglio', R.fg], ['part.', R.pla], ['sub', R.sub]].map(x => Array.isArray(x) ? String(x[1] || '').trim() && x.join(' ') : String(x || '').trim()).filter(Boolean).join(' · ');
   // legenda dei colori; la scala si scrive solo se la pianta è tutta misurata, altrimenti è uno schizzo
   const pianta = p => `<div class="spg" data-w="${p.W}" data-h="${p.H}">${head}${breve ? `<div class="sdati">${esc(breve)}</div>` : ''}<h2>Pianta — ${esc(p.nome)}${p.vera ? ` · scala 1:${p.den}${p.foglio === 'A3' ? ' (foglio A3)' : ''}` : ' · schizzo, non in scala'}</h2><div class="spl">${p.svg}</div>
-    <div class="snote"><b style="color:#1c2230">Nero col lucchetto</b> misurata · <b style="color:#2f855a">verde</b> ricavata dalle altre${p.manca ? ` · <b style="color:#e8890c">arancione</b> da misurare: ${p.manca === 1 ? 'manca 1 misura' : 'mancano ' + p.manca + ' misure'}` : ' · nessuna misura mancante'}${p.rosse ? ' · <b style="color:#c0392b">rosso</b> da ricontrollare' : ''}. Misure in metri.${p.fitte && p.fitte.length ? ` Ingrandite dopo: <b>${p.fitte.flatMap(u => u.F.map(d => esc(d.nome))).join(', ')}</b>.` : ''}</div></div>`;
+    <div class="snote"><b style="color:#1c2230">Nero col lucchetto</b> misurata · <b style="color:#2f855a">verde</b> ricavata dalle altre${p.fuori ? ' · <b style="color:#5b6478">grigio</b> fuori, ricavata' : ''}${p.manca ? ` · <b style="color:#e8890c">arancione</b> da misurare: ${p.manca === 1 ? 'manca 1 misura' : 'mancano ' + p.manca + ' misure'}` : ' · nessuna misura mancante'}${p.rosse ? ' · <b style="color:#c0392b">rosso</b> da ricontrollare' : ''}. Misure in metri.${p.fitte && p.fitte.length ? ` Ingrandite dopo: <b>${p.fitte.flatMap(u => u.F.map(d => esc(d.nome))).join(', ')}</b>.` : ''}</div></div>`;
   const dettagli = (p, F) => `<div class="spg" data-w="${p.W}" data-h="${p.H}">${head}<h2>${esc(p.nome)} — stanze ingrandite${p.foglio === 'A3' ? ' (foglio A3)' : ''}</h2><div class="sdt">${F.map(d => `<figure><figcaption>${esc(d.nome)} · ${p.vera ? 'scala 1:' + d.den : 'non in scala'}</figcaption>${d.svg}</figure>`).join('')}</div>
     <div class="snote">Le stesse misure della pianta, ognuna al suo posto. Misure in metri.</div></div>`;
   const piante = schedaPiante(pianta, dettagli);
