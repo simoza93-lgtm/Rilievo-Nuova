@@ -179,6 +179,8 @@ const Scrivi = (() => {
     if (hb.t === 'n') { const d = (piano().dims || []).find(d => d.id === hb.id); return d && {d, v: num(d.v), seg: [d.a, d.b].map(e => giu([e.x, e.y])), testo: 'Quota libera · vale solo come nota'}; }
     if (hb.t === 'q' && hb.fl) { const z = C.fili(S.M, S.u, hb.a.x, hb.b.x, hb.fl, .05); return z && {base: {...z, q: {H: hb.H, o: 0, ...(hb.larg && {larg: 1})}}, v: null, seg: C.dove(S.M, S.u, z), testo: hb.larg ? LARG : 'Quota libera'}; }
     if (hb.t === 'q') { const L = ganci(S), f = x => L.find(y => x.ap ? y.ap === x.ap && y.e === x.e && (!x.s || y.s === x.s) : x.x ? C.dist(y.P, x.x) < .01 : y.r === x.r && y.c === x.c), a = f(hb.a) || hb.nota && hb.a.x && {P: hb.a.x}, b = f(hb.b) || hb.nota && hb.b.x && {P: hb.b.x}, q = {H: hb.H, o: hb.o, ...(hb.lib && {lib: hb.lib})}; return a && b && {a, b, q, nota: hb.nota, base: a.A && b.A && {A: a.A, B: b.A, q}, v: null, seg: [a.P, b.P], testo: 'Quota libera' + (hb.nota ? ' · vale solo come nota: ' + hb.nota : '')}; }
+    if (hb.t === 'f') { const k = chiave(hb), z = fuori(S).find(z => chiave(z.hb) === k); if (!z) return null; const [i, g] = FUORI[z.l], j = 1 - i, y = g * Math.max(g * z.a.q[j], g * z.b.q[j]);
+      return {z, v: z.m ? z.m.v : null, prop: z.det ? z.v : null, seg: [z.a, z.b].map(v => i ? [y, v.q[1]] : [v.q[0], y]), testo: latoFuori(z) + (z.tot ? ', totale' : '') + ' · solo di verifica'}; }
     if (!r) return null;
     if (hb.t === 'l') { const g = giri(r)[hb.f], l = g && g.lati[hb.i]; return l && {vecchia: l.mis, base: l.m, v: l.mis ? l.mis.v : null, prop: l.det ? C.dist(l.P, l.Q) : null, seg: [l.P, l.Q], testo: (hb.ris ? 'Risega del dente (quanto è profondo) · ' : g.f ? 'Lato del vano · ' : 'Lato · ') + r.nome}; }
     const cor = punti(r), f = x => x.ap ? {ap: x.ap, s: x.s} : cor[x.c] && {A: cor[x.c].A, P: C.misura(S, {A: cor[x.c].A, B: cor[x.c].A}, 0).P}, a = f(hb.a), b = f(hb.b); if (!a || !b) return null;
@@ -190,7 +192,7 @@ const Scrivi = (() => {
   // errore di battitura (virgola o cifra di troppo): domanda solo se la misura è oltre 5 volte il disegno, o sotto un quinto. Lo schizzo a mano può essere fuori scala: di meno darebbe fastidio. Le larghezze hanno già «non ci sta»
   function dubbio(hb, t) { const S = S_(), z = !hb.ris && !['n', 'w', 'h', 'dav'].includes(hb.t) && !hb.nota && S && trova(S, hb), v = num(t); if (!z) return ''; const L = z.ora ?? C.dist(...z.seg);
     return Math.abs(v - L) > 1 && (v > 5 * L || v < L / 5) ? `${f2(v)} m? Nel disegno è circa ${f2(L)}.` : ''; }
-  function scrivi(hb, t) { const v = t ? num(t) : null, st = st_(); let S = C.calcola(st), z = trova(S, hb); if (!z) return draw();
+  function scrivi(hb, t) { const v = t ? num(t) : null, st = st_(); if (hb.t === 'f') { const S = S_(), z = S && trova(S, hb); return z ? scriviFuori(S, z.z, v) : draw(); } let S = C.calcola(st), z = trova(S, hb); if (!z) return draw();
     if (hb.t === 'q' && v === null) return draw();
     const a = hb.t === 'w' && Ponte.diAp(hb.ap)?.a, larga = a && a.inc && v !== null && num(a.l2) <= v + .005;
     if (larga && !a.l2p) { toast(`La luce deve essere più stretta della parte larga (${f2(num(a.l2))}).`); return false; }
@@ -379,7 +381,8 @@ const Scrivi = (() => {
     const primi = el('Da rimisurare dopo il dente', rim().filter(mia).map(m => riga(M(m) + ', presa quando il muro era dritto', [togli(m)]))) + el('Misure in attesa', st.mis.filter(m => m.att && !m.rim && !m.persa && mia(m)).map(m => riga(M(m), [['decidi:' + i(m), 'Decidi'], togli(m)])))
       + aZero(S).filter(z => !solo || z.r === solo).map(z => riga(`${esc(z.r)}: un dente è rimasto a zero. Scrivi la risega o rimisura la parte spostata.`, [['risega:' + z.f + ':' + z.i + ':' + z.r, 'Risega']])).join('')
       + nonTornano(S).filter(z => mia(z.m)).map(({m, v}) => riga(M(m) + (v == null ? ' non è rispettata nel disegno, da rimisurare' : ` non torna con le altre. Se è questa quella sbagliata, dovrebbe essere <b>${f2(v)}</b>`), [togli(m)], 'w')).join('');
-    return primi + (solo ? '' : el('Misure senza più il loro muro', st.mis.filter(m => m.persa).map(m => riga(M(m), [togli(m)]))) + el('Misure su più lati (sommati)', sparse(S).filter(m => !m.att).map(m => riga(M(m), [togli(m)], 'o')))
+    const F = solo ? null : fuori(S), togliF = m => ['togliF:' + st.fuo.indexOf(m), 'Togli'];
+    return primi + (solo ? '' : el('Misure senza più il loro muro', st.mis.filter(m => m.persa).map(m => riga(M(m), [togli(m)]))) + el('Misure prese fuori senza più il loro spigolo', F.perse.map(m => riga(`${latoFuori(m)}: <b>${f2(m.v)}</b>`, [togliF(m)]))) + F.filter(z => z.no).map(z => riga(`${latoFuori(z)}${z.tot ? ', totale' : ''}: misurato <b>${f2(z.m.v)}</b>, dalle misure interne viene <b>${f2(z.v)}</b> (${z.cm} cm)`, [togliF(z.m)], 'w')).join('') + el('Misure su più lati (sommati)', sparse(S).filter(m => !m.att).map(m => riga(M(m), [togli(m)], 'o')))
       + el('Distanze da riprendere', [...orfane(S).map(p => [p, 'ora in mezzo c’è un muro']), ...st.par.filter(p => p.persa).map(p => [p, 'non trovo più lo spigolo'])].map(([p, t]) => riga(`<b>${f2(Ponte.letta(p))}</b> da ${nm(p.a)} a ${nm(p.b)}: ${t}`, [['togliP:' + j(p), 'Togli']])))
       + st.par.filter(p => p.nt).map(p => { const z = cat.find(z => z.pa === p); return w(`${z ? esc(z.r.nome) + ': ' : ''}da ${nm(p.a)} a ${nm(p.b)} hai scritto ${f2(Ponte.letta(p))}, ma con il totale e le altre parziali risulta ${f2(p.ris - p.v + Ponte.letta(p))} (${f2(Math.abs(p.v - p.ris))} di differenza)`); }).join('')
       + (cat.some(z => !z.o && !z.lunga && z.v < -.02 && z.a.ap && z.b.ap) ? w('Due aperture si accavallano: controlla le distanze') : '') + Ponte.veri(st).filter(o => (C.apertura(S.M, S.u, o) || {fuori: true}).fuori).map(o => w(`${nomeAp(o.id)} da ${f2(o.w)}: esce dal suo muro, da rimettere`)).join('')
@@ -393,6 +396,7 @@ const Scrivi = (() => {
     if (k === 'stanza') { const r = piano().rooms.find(r => r.cn === spiego); spiega(null); if (r) ui.sel = {k: 'r', id: r.id}; if (!ui.pamb) setPamb(true); draw(); return renderSide(); }
     if (k === 'hb' || k === 'risega' || k === 'decidi') spiega(null);
     if (k === 'risega') return openInline({kind: 'c', t: 'l', r: y.slice(1).join(':'), f: +x, i: +y[0], ris: 1});
+    if (k === 'togliF') return togliFuori(st.fuo[+x]);
     if (k === 'hb') return openInline(JSON.parse(decodeURIComponent(x)));
     const m = st.mis[+x], p = st.par[+x], S = inizio(); tutto = visibile(); if (k === 'decidi') { delete m.rim; q = {coda: [m], cambiato: true}; return avanti(); }
     if (k === 'togliM') { st.mis = st.mis.filter(z => z !== m); riprova(st); } else { C.riporta(S, S.u); tieni(z => z !== p); } fine(); }
@@ -415,6 +419,57 @@ const Scrivi = (() => {
   function pannelloMuro(w) { const t = w.tipo, S = S_(), k = piano().walls.indexOf(w), L = t !== 'S' || !S ? [] : S.rooms.some(r => giri(r).some(g => g.rm.sides.some(s => s.segs.includes(k)))) ? larghezze(S).filter(z => z.t.s.segs.includes(k)) : sola(S, k); return `<div class="cardh">Muro${isObl(w) ? ' obliquo' : ''} <span class="sp"></span>${isObl(w) ? '<button class="sm" id="bMkStr">Rendi dritto</button>' : '<button class="sm" id="bMkObl">Rendi obliquo</button>'} <button class="sm bad" id="bDelW">Elimina muro</button></div>
     <div class="grid"><div><label class="l">Tipo</label><select data-w="tipo" data-re>${opt({P: `Perimetrale ${f2(P_())}`, T: `Tramezzo ${f2(T_())}`, X: 'Altro spessore', W: 'Ringhiera', S: 'Superficie esterna'}, t)}</select></div>${t === 'X' ? inp('sp', w.sp, 'Spessore (m)') : t === 'W' ? inp('sp', w.sp || '0,05', 'Spessore ringhiera (m)') + inp('h', w.h || '1,00', 'Altezza ringhiera (m)') : '<div></div>'}</div>${L.length ? `<div class="cutasti">${L.map(z => tasto(z.hb, `${LARG} <b>${(m => m ? f2(m.v) : z.det ? f2(z.v) : 'da misurare')(z.corto ? z.corto.l.mis : S.st.mis[z.i])}</b>`)).join('')}</div>` : ''}
     <p class="hint">Le misure si scrivono toccando i numeri in pianta. Se il muro ha una sporgenza usa «Dente».</p>${(w.ap || []).filter(a => a.cu).map(x => `<div class="ap" data-aprow="${x.id}">${apFields(x)}<button class="sm rm" data-rmap="${x.id}" title="Rimuovi">✕</button></div>`).join('')}`; }
+
+  /* ---- quote fuori dall'edificio: solo di verifica, mai nel calcolo ----
+     Prima si fa il contorno esterno dell'edificio, poi per ogni lato si guarda che cosa si vede da lì: i tratti tra uno spigolo e l'altro coprono sempre tutto l'ingombro.
+     Una misura scritta (st.fuo) ricorda i muri che fanno i suoi due spigoli con dei segnaposto «fuo:», che il cuore sposta come finestre (dente, muri divisi, annulla, copia). */
+  const FUORI = [[0, -1], [1, 1], [0, 1], [1, -1]], NOMI = ['alto', 'destro', 'basso', 'sinistro'], PARI = .02;   // lato = [asse lungo cui si misura, verso l'esterno]; sotto i 2 cm non è uno spigolo
+  // muri dell'edificio: lo decide che cosa c'è ai due lati, non il tipo. Balconi, terrazzi e marciapiedi sono fuori, e con loro ringhiere e parapetti
+  const chiuse = S => S.rooms.filter(r => !r.est && !(rec(r) || {}).vuoto && DEST[(rec(r) || {}).dest] !== 'E'), edificio = S => new Set(chiuse(S).flatMap(giri).flatMap(g => g.rm.sides.flatMap(s => s.segs)).filter(k => !['W', 'S'].includes(S.M.W[k].t)));
+  // giro esterno di ogni corpo, come fa il cuore con le stanze ma solo sui muri dell'edificio. Spigolo = {ks: i muri che lo fanno, p: dove sta adesso}
+  function contorni(S) { const {M, u} = S, {N, W, R, run} = M, K = edificio(S), poi = new Map(), visti = new Set(), out = [];
+    N.forEach((n, i) => { const L = n.w.filter(k => K.has(k)).map(k => { const e = C.norm(n.p, N[M.altro(k, i)].p); return {k, g: Math.atan2(e[1], e[0])}; }).sort((a, b) => a.g - b.g); L.forEach((o, j) => poi.set(o.k + '@' + i, L[(j - 1 + L.length) % L.length].k)); });
+    const filo = (k, s) => W[k].off + s * W[k].th / 2, spigolo = (a, sa, b, sb, n) => { const c = {a, sa, b, sb, n}; return {n, ks: [a, b], ss: [sa, sb], p: () => C.pt(M, u, c)}; };
+    K.forEach(k0 => [W[k0].a, W[k0].b].forEach(n0 => { const h = []; let k = k0, n = n0, A = 0; while (!visti.has(k + '@' + n)) { visti.add(k + '@' + n); h.push({k, n, s: M.lato(k, n)}); const m = M.altro(k, n), p = N[n].p, q = N[m].p; A += p[0] * q[1] - p[1] * q[0]; k = poi.get(k + '@' + m); n = m; } if (!h.length || A >= 0) return;
+      const V = h.flatMap((y, i) => { const x = h[(i - 1 + h.length) % h.length], n = y.n; if (run[x.k] !== run[y.k]) return [spigolo(x.k, x.s, y.k, y.s, n)]; if (Math.abs(filo(x.k, x.s) - filo(y.k, y.s)) < 1e-6) return [];
+        // spessori diversi sulla stessa linea: lo scalino sta alla faccia del muro che arriva lì, dove finisce il più grosso. Se non arriva nessuno è solo disegnato: nessuna misura può dire dov'è
+        const g = (filo(x.k, x.s) - filo(y.k, y.s)) * x.s > 0 ? x.k : y.k, e = C.norm(N[M.altro(g, n)].p, N[n].p), j = N[n].w.find(j => K.has(j) && run[j] !== run[g] && !W[j].o), sj = j === undefined ? 0 : Math.sign(C.dot(R[run[j]].n, e)) || 1;
+        return [x, y].map(z => sj ? spigolo(z.k, z.s, j, sj, n) : {n, ks: [x.k, y.k], nd: 1, p: () => { const c = u.s || [0, 0], q = [N[n].p[0] + c[0], N[n].p[1] + c[1]], l = C.asse(M, u, z.k, n); return piu(q, l.n, l.d + filo(z.k, z.s) - C.dot(q, l.n)); }}); });
+      V.forEach(v => { v.q = v.p(); }); if (V.length > 2) out.push(V); })); return out; }
+  // spigoli in vista da un lato, in ordine
+  function inVistaDa(giri, i, g) { const j = 1 - i, Z = []; giri.flat().sort((a, b) => a.q[i] - b.q[i]).forEach(v => { const l = Z[Z.length - 1]; if (l && v.q[i] - l[0].q[i] <= PARI) l.push(v); else Z.push([v]); }); if (Z.length < 2) return [];
+    const x = Z.map((z, k) => z[k === Z.length - 1 ? z.length - 1 : 0].q[i]), lati = giri.flatMap(V => V.map((a, k) => [a, V[(k + 1) % V.length]])), su = ([a, b], t) => a.q[j] + (b.q[j] - a.q[j]) * (t - a.q[i]) / (b.q[i] - a.q[i]), inc = ([a, b]) => (b.q[j] - a.q[j]) / (b.q[i] - a.q[i]);
+    const visto = x.slice(1).map((b, k) => { const m = (x[k] + b) / 2; return lati.filter(([p, q]) => (p.q[i] - m) * (q.q[i] - m) < 0).sort((p, q) => g * (su(q, m) - su(p, m)))[0]; });   // nessuno = lo spazio tra due corpi staccati
+    const scegli = k => { const c = visto.slice(Math.max(0, k - 1), k + 1).filter(Boolean).flat(), t = k ? k === Z.length - 1 ? Z[k].filter(v => v.q[i] > x[k] - 1e-3) : Z[k] : Z[k].filter(v => v.q[i] < x[k] + 1e-3); return t.slice().sort((a, b) => c.includes(b) - c.includes(a) || !!a.nd - !!b.nd || g * (b.q[j] - a.q[j]))[0]; };
+    return Z.map((z, k) => k).filter(k => { const a = visto[k - 1], b = visto[k]; return !k || k === Z.length - 1 || (a && b ? Math.abs(su(a, x[k]) - su(b, x[k])) > PARI || Math.abs(inc(a) - inc(b)) > PARI : a || b); }).map(scegli); }
+  // muro dritto che da solo decide lo spigolo lungo l'asse i, con la sua faccia (s); se non c'è (muri obliqui) servono tutti e due
+  const guida = (S, v, i) => { const z = v.nd ? -1 : v.ks.findIndex(k => !S.M.W[k].o && S.M.W[k].H === !!i); return z < 0 ? {ks: v.ks} : {ks: [v.ks[z]], s: v.ss[z]}; };
+  const suoi = (m, e = '') => o => !!o.seg && o.seg.startsWith(`fuo:${m.id}:${e}`);
+  // dov'è adesso lo spigolo e (a o b) di una misura scritta; niente se il suo muro non c'è più
+  function doveFuori(S, V, m, e, i) { const L = S.st.ap.filter(suoi(m, e)), {M, u, muri} = S; if (!L.length || L.length < m[e].n || L.some(o => !(o.k >= 0))) return null; const k = L[0].k, w = M.W[k];
+    if (m[e].s && !w.o && w.H === !!i) return u[M.run[k]].d + w.off + m[e].s * w.th / 2;
+    const p = piu(muri[k].a, C.sub(muri[k].b, muri[k].a), L[0].t), v = V.filter(v => L.every(o => v.ks.includes(o.k))).sort((a, b) => C.dist(a.q, p) - C.dist(b.q, p))[0]; return v ? v.q[i] : null; }
+  // tutte le quote di fuori: {l lato, a, b spigoli, r fila, tot, m misura scritta, v dalla geometria, det, no = non coincide}. In .perse quelle rimaste senza spigolo
+  function fuori(S) { const ora = JSON.stringify([S.rooms.map(r => (rec(r) || {}).dest + !!(rec(r) || {}).vuoto)]); if (!S.fuo || S.fuo.ora !== ora) { const giri = contorni(S); S.fuo = {ora, V: giri.flat(), lati: FUORI.map(([i, g]) => inVistaDa(giri, i, g)), det: new Map()}; }
+    const {V, lati, det} = S.fuo, out = []; out.perse = []; out.file = 0;
+    lati.forEach((B, l) => { const i = FUORI[l][0], n = B.length - 1, qui = []; if (n < 1) return; const voce = (a, b, r, x) => { const z = {l, a: B[a], b: B[b], r, hb: {kind: 'c', t: 'f', f: l, i: a + '-' + b}, ...x}; qui.push(z); return z; };
+      for (let k = 0; k < n; k++) voce(k, k + 1, 0, {tot: n === 1}); if (n > 1) voce(0, n, 1, {tot: true});
+      const file = []; (S.st.fuo || []).filter(m => m.l === l).forEach(m => { const [a, b] = ['a', 'b'].map(e => { const x = doveFuori(S, V, m, e, i); return x === null ? -1 : B.findIndex(v => Math.abs(v.q[i] - x) <= PARI); }).sort((x, y) => x - y); if (a < 0 || a === b) return out.perse.push(m);
+        const z = qui.find(z => !z.m && z.hb.i === a + '-' + b); if (z) { z.m = m; return; }
+        // uno spigolo nato dopo la divide in due: resta dov'è stata presa, in una fila sua tra i parziali e il totale
+        let r = 0; while (file[r] && file[r].some(([x, y]) => x < b && a < y)) r++; (file[r] = file[r] || []).push([a, b]); voce(a, b, r + 1, {m, hb: {kind: 'c', t: 'f', f: l, i: a + '-' + b, id: m.id}}); });
+      const t = n > 1 && qui[n]; if (t) t.r = file.length + 1; out.file = Math.max(out.file, t ? t.r : file.length);
+      qui.forEach(z => { const k = l + ':' + z.hb.i; if (!det.has(k)) det.set(k, !z.a.nd && !z.b.nd && S.fis(() => z.b.p()[i] - z.a.p()[i])); z.det = det.get(k); z.v = z.b.q[i] - z.a.q[i]; z.cm = z.m && z.det ? Math.abs(Math.round(z.m.v * 100) - Math.round(z.v * 100)) : 0; z.no = z.cm >= 3; out.push(z); }); });
+    (S.st.fuo || []).filter(m => lati[m.l].length < 2).forEach(m => out.perse.push(m)); return out; }
+  const filaFuori = (r, s = ui.view.s) => Math.max(s, 30) + r * Math.max(.45 * s, 24);   // px: la prima fila a 1 m dall'elemento più esterno, le altre 45 cm più in là
+  const latoFuori = z => `Fuori, lato ${NOMI[(z.l + ((R && R.vrot) || 0)) % 4]}`;
+  // i muri non cambiano: niente ricalcolo, si ridisegna e si salva
+  const fuoriFatto = () => { draw(); renderMsgs(); updInfo(); save(); };
+  function togliFuori(m) { const st = st_(); pushUndo(); st.fuo = st.fuo.filter(x => x !== m); st.ap = st.ap.filter(o => !suoi(m)(o)); fuoriFatto(); }
+  function scriviFuori(S, z, v) { const {st, M} = S; if (v === null) return z.m ? togliFuori(z.m) : draw(); pushUndo(); if (z.m) { z.m.v = v; return fuoriFatto(); }
+    const m = {id: uid(), l: z.l, v}; (st.fuo = st.fuo || []).push(m);
+    ['a', 'b'].forEach(e => { const x = z[e], g = guida(S, x, FUORI[z.l][0]); m[e] = {n: g.ks.length, ...(g.s && {s: g.s})}; g.ks.forEach((k, j) => { const w = M.W[k], a = M.N[w.a].p, b = M.N[w.b].p, c = Math.min(.1 / C.dist(a, b), 1 / 3), t = w.a === x.n ? c : 1 - c;   // accanto allo spigolo: se il muro si divide, resta sul pezzo giusto
+      st.ap.push({id: 1 + Math.max(0, ...st.ap.map(o => o.id || 0)), seg: `fuo:${m.id}:${e}${j}`, tipo: '-', w: 0, k, t, q: piu(a, C.sub(b, a), t)}); }); }); fuoriFatto(); }
 
   /* ---- quote in pianta, come nella versione 5: grandi da vicino, piccole da lontano, e allontanandosi spariscono le linee ---- */
   const PIENO = 48, LONTANO = 34, LUC = '<path d="M-3.4 -.6h6.8v5h-6.8zM-2.1 -.6v-1.9a2.1 2.1 0 0 1 4.2 0v1.9" fill="none" stroke="currentColor" stroke-width="1.2"/>';
@@ -459,6 +514,12 @@ const Scrivi = (() => {
     poi.forEach(([q, t, c, f, preso]) => { const w = largo(t, f) + (preso ? f * .75 : 0), hh = f * 1.05; let p;   // prima dentro la stessa stanza (la lineetta non passa un muro), poi dove capita
       for (const stanza of [1, 0]) for (let d = 14; !p && d < (stanza ? 160 : 3000); d += 5) for (let i = 0; i < 24 && !p; i++) { const a = i * Math.PI / 12, z = [q[0] + d * Math.cos(a), q[1] + d * Math.sin(a)]; if (lib(riq(z, w + 4, hh + 2, 0)) && (!stanza || passa(q, z))) p = z; }
       pieni.push(riq(p, w, hh, 0)); h += `<line class="richiamo" x1="${n1(q[0])}" y1="${n1(q[1])}" x2="${n1(p[0])}" y2="${n1(p[1])}" stroke="${c}" stroke-width=".7"/><circle cx="${n1(q[0])}" cy="${n1(q[1])}" r="1.6" fill="${c}"/>`; scritto(p, t, c, 0, f, w, preso); });
+    if (!SOLO) { const F = fuori(S).filter(z => !SK || z.m || z.det), E = F.length && quoteFuori(piano()).E, bordo = E && [giu([0, E[3]])[1], giu([E[2], 0])[0], giu([0, E[1]])[1], giu([E[0], 0])[0]]; ora = '';
+      F.sort((a, b) => !!b.m - !!a.m).forEach(z => { const [i, g] = FUORI[z.l], n = i ? [g, 0] : [0, g], y = bordo[z.l] + g * filaFuori(z.r) / s, P = v => i ? [y, v.q[1]] : [v.q[0], y], a = P(z.a), b = P(z.b), px = (z.b.q[i] - z.a.q[i]) * s, no = !z.m && !z.det, c = z.m ? z.no ? 'var(--bad)' : 'var(--ink)' : 'var(--mut)', t = no ? '' : f2(z.m ? z.m.v : z.v), fs = 15 * K, w = largo(t, fs) + (z.m ? fs * .75 : 0), corto = px < w;
+        if (!far) { h += linea(a, b, c, 1.2, no ? 'opacity=".5"' : ''); [a, b].forEach(p => { h += linea(piu(p, n, -4 / s), piu(p, n, 4 / s), c, 1.4); }); } else if (corto && !z.no) return;
+        if (no) { const p = scr(medio(a, b)); T.push(`<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="4" fill="var(--cv)" stroke="var(--mut)" stroke-width="1.2"/>`); return tocco([p[0], p[1], p[0], p[1]], z.hb); }
+        // tratto più corto del numero: di traverso, verso la casa, dove c'è un metro libero
+        quota_(corto ? [-1, 1].map(d => piu(medio(a, b), n, d * (w / 2 + 6) / s)) : lungo(a, b, n, 11 * K, w).concat(lungo(a, b, n, -11 * K, w)), t, c, giro(corto ? n : C.norm(a, b)), fs, !!z.m, z.hb, medio(a, b)); }); }
     return h + T.join(''); }
   // sopra a tutto: lato di cui si parla in blu, muro proposto in rosa, frecce del dente
   function sopra() { const S = S_(); if (!S) return ''; let h = ''; const hb = ui.inl && ui.inl.hb, z = hb && hb.kind === 'c' && trova(S, hb); if (z) h += linea(z.seg[0], z.seg[1], '#1e88e5', 7, 'opacity=".7" stroke-linecap="round"');
@@ -466,5 +527,5 @@ const Scrivi = (() => {
       if (x) { const r = S.M.R[x.r ?? x.tg.r], ss = x.sp ? r.segs : r.segs.slice(x.tg.i, x.tg.i + (x.tg.mid ? 1 : 2)); ss.forEach(k => { h += linea(S.muri[k].a, S.muri[k].b, '#ff3d8b', Math.max(9, S.muri[k].th * ui.view.s * .6), 'opacity=".75" class="prop"'); }); if (!x.sp) { const m = S.muri[ss[0]]; h += punto(x.tg.mid ? medio(m.a, m.b) : S.M.W[ss[0]].a === r.nodi[x.tg.i + 1] ? m.a : m.b, '#ff3d8b', 13); } } }
     if (dente && dente.frecce) { dente.frecce.forEach(f => { const p = scr(f.p); h += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="27" fill="#d81b60"/><g transform="translate(${n1(p[0])} ${n1(p[1])}) rotate(${f.g})"><path d="M-12 0H11M3 -8L12 0L3 8" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`; }); h += punto(dente.p, '#d81b60', 7); }
     return h; }
-  return {BLOCCHI, davanti, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, daMuri, copia, togliMuri, togliStanza, gira, intero: w => { const pl = piano(), {M} = C.calcola(gemello()); return interi(M, pl.walls.indexOf(w)).flatMap(r => M.R[r].segs.map(k => pl.walls[k].id)); }, capi, inclina, prove, posa, togliAp, ricorda, chiave, info, dubbio, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, sopra, catene, aperte, motivo, spiega, daControllare, get spiego() { return spiego; }, get q() { return q; }, get dente() { return dente; }};
+  return {BLOCCHI, davanti, gancio, linea: linea_, giri, nuovo, via, spessori, muro, traccia, daMuri, copia, togliMuri, togliStanza, gira, intero: w => { const pl = piano(), {M} = C.calcola(gemello()); return interi(M, pl.walls.indexOf(w)).flatMap(r => M.R[r].segs.map(k => pl.walls[k].id)); }, capi, inclina, prove, posa, togliAp, ricorda, chiave, info, dubbio, scrivi, ripensa, occupato, presa, tocca, diagonale, voci, avvisi, fatto, campiAp, pannelloMuro, quote, fuori: () => { const S = S_(); return S ? fuori(S) : []; }, filaFuori, sopra, catene, aperte, motivo, spiega, daControllare, get spiego() { return spiego; }, get q() { return q; }, get dente() { return dente; }};
 })();

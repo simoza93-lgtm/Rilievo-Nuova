@@ -152,7 +152,7 @@ const Ponte = (() => {
       o.k = k; o.t = dritto ? f : 1 - f; o.q = [A[0] + (B[0] - A[0]) * o.t, A[1] + (B[1] - A[1]) * o.t]; const s = (pl.stairs || []).find(s => s.id === a.sc), b = objBox(s); o.s = Scrivi.davanti(S, k, [(b[0] + b[2]) / 2 + pl.cuo[0], -((b[1] + b[3]) / 2 + pl.cuo[1])]); })); }
 
   /* ---- a disegno finito: m² del cuore, nomi, e segnaposto rimessi per la prossima modifica ---- */
-  function dopo(pl) { const st = pl.cuore, {M} = S, T = G.T, prec = new Map(st.ap.filter(o => o.seg).map(o => [o.seg, o])), casa = []; st.ap = veri(st); let id = Math.max(0, ...st.ap.map(o => o.id || 0));
+  function dopo(pl) { const st = pl.cuore, {M} = S, T = G.T, prec = new Map(st.ap.filter(o => o.seg).map(o => [o.seg, o])), casa = []; st.ap = st.ap.filter(o => !o.seg || o.seg.startsWith('fuo:')); let id = Math.max(0, ...st.ap.map(o => o.id || 0));
     S.rooms.forEach(r => { const i = G.compAt(...A(pl, r.c)), c = G.comps[i], z = (pl.rooms || []).find(z => z._c === i); if (!c || !z) { persi.push('stanza ' + r.nome); return; } c.area = r.area; c.det = r.ok; z.nome = z.cn = r.nome;
       // chiuso da linee «Superficie» nasce marciapiede, non camera; se poi dentro ci finisce la casa torna una stanza
       if (z._new && r.est && ![r.rm, ...r.rm.buchi].some(g => g.sides.some(s => s.segs.some(k => M.W[k].t === 'W')))) { z.dest = 'Marciapiede'; z.mar = 1; } else if (z.mar && !r.est) { if (z.dest === 'Marciapiede') z.dest = 'Camera'; delete z.mar; } });

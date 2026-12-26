@@ -3159,6 +3159,7 @@ function quoteFuori(pl) {
   (G.tris || []).forEach(t => t.pts.forEach(add));
   (G.ops || []).forEach(o => { if (o.dsym) { o.dsym.pl.forEach(P => P.pts.forEach(add)); o.dsym.arcs.forEach(A => arcPts(A).forEach(add)); } });
   (G.dims || []).forEach(q => { if (q.dg) return; const d = q.d, f = (d.H ? q.a[1] : q.a[0]) + d.o; add(d.H ? [q.a[0], f] : [f, q.a[1]]); add(d.H ? [q.b[0], f] : [f, q.b[1]]); });
+  if (pl.cuore) { const F = Scrivi.fuori(); return {E, max:F.file || 0, lati:F.length}; }
   const fila = new Map(), prese = {}; let max = 0;
   (G.facs || []).filter(fc => !fc.interno).sort((a, b) => (a.a1 - a.a0) - (b.a1 - b.a0)).forEach(fc => {
     const lato = (fc.H ? 'H' : 'V') + fc.out, L = prese[lato] || (prese[lato] = []);
@@ -3174,7 +3175,8 @@ function fit(sopra = 0) {
   // con il pannello Porte/Finestre aperto (vista non girata) la pianta sta a sinistra del pannello
   const pan = sopra || ui.apCat && !((R && R.vrot) || 0) && ui.W > 600 ? 200 : 0, W = ui.W - pan;
   const qf = quoteFuori(pl); if (qf) bb = [Math.min(bb[0], qf.E[0]), Math.min(bb[1], qf.E[1]), Math.max(bb[2], qf.E[2]), Math.max(bb[3], qf.E[3])];
-  const m = 1.5 + (qf ? qf.max * 0.45 : 0), s = Math.min(W / (bb[2] - bb[0] + 2 * m), ui.H / (bb[3] - bb[1] + 2 * m));
+  const m = 1.5 + (qf ? qf.max * 0.45 : 0); let s = Math.min(W / (bb[2] - bb[0] + 2 * m), ui.H / (bb[3] - bb[1] + 2 * m));
+  if (qf && pl.cuore && qf.lati) for (let i = 0; i < 4; i++) { const p = Scrivi.filaFuori(qf.max, s) + 22; if (p > m * s) s = Math.max(6, Math.min((W - 2 * p) / (bb[2] - bb[0]), (ui.H - 2 * p) / (bb[3] - bb[1]))); }   // da lontano le file hanno un passo minimo in pixel: devono restare nel foglio
   ui.view = {s, x:(bb[0] + bb[2]) / 2 - W / 2 / s, y:(bb[1] + bb[3]) / 2 - ui.H / 2 / s};
 }
 const SX = x => (x - ui.view.x) * ui.view.s, SY = y => ui.H - (y - ui.view.y) * ui.view.s;
@@ -3183,7 +3185,7 @@ const WX = px => px / ui.view.s + ui.view.x, WY = py => (ui.H - py) / ui.view.s 
 function rotT() { const q = (R && R.vrot) || 0; return q === 1 ? `translate(${ui.Wr},0) rotate(90)` : q === 2 ? `translate(${ui.Wr},${ui.Hr}) rotate(180)` : q === 3 ? `translate(0,${ui.Hr}) rotate(-90)` : ''; }
 function rotPt(sx, sy) { const q = (R && R.vrot) || 0; return q === 1 ? [sy, ui.Wr - sx] : q === 2 ? [ui.Wr - sx, ui.Hr - sy] : q === 3 ? [ui.Hr - sy, sx] : [sx, sy]; }
 function rotView(d) { closeInline(true); const cx = WX(ui.W / 2), cy = WY(ui.H / 2); R.vrot = (((R.vrot || 0) + d) % 4 + 4) % 4; sizeCanvas();
-  ui.view.x = cx - ui.W / 2 / ui.view.s; ui.view.y = cy - ui.H / 2 / ui.view.s; draw(); save(); }
+  ui.view.x = cx - ui.W / 2 / ui.view.s; ui.view.y = cy - ui.H / 2 / ui.view.s; draw(); if (piano().cuore) renderMsgs(); save(); }
 // scritte sempre leggibili: con la vista girata, quelle che finirebbero capovolte si girano di 180° sul loro punto
 function uprightTexts(g) { const q = (R && R.vrot) || 0; if (!q || !g) return;
   g.querySelectorAll('text').forEach(t => { const m = /rotate\(\s*(-?[\d.]+)/.exec(t.getAttribute('transform') || ''); let a = (m ? +m[1] : 0) + q * 90; a = ((a % 360) + 540) % 360 - 180;
@@ -4121,7 +4123,7 @@ function openInline(hb) {
     update(true);
     if (ui.guide) setTimeout(guideNext, 30);
   };
-  const pop = Tastierino.apri({sub:gdx + sub, old, ph, acc:cu ? cu.acc : kind === 'w2' && !old ? ph.replace('prop. ', '') : '', guida:!!ui.guide, poi:kind !== 'il' && kind !== 'par' && guideCount() > 0, valido, dubbio:cu && (v => Scrivi.dubbio(hb, v)), conferma:commit, chiudi:close});
+  const pop = Tastierino.apri({sub:gdx + sub, old, ph, acc:cu ? cu.acc : kind === 'w2' && !old ? ph.replace('prop. ', '') : '', guida:!!ui.guide, poi:kind !== 'il' && kind !== 'par' && hb.t !== 'f' && guideCount() > 0, valido, dubbio:cu && (v => Scrivi.dubbio(hb, v)), conferma:commit, chiudi:close});
   ui.inl = {key, hb}; scopri(cu ? cu.seg : hb.P || (bx ? [[WX(bx[0] + 15), WY(bx[1] + 10)]] : [])); draw();
 }
 
