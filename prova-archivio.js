@@ -1,6 +1,6 @@
 // La copia nuova e l'app di oggi sullo stesso indirizzo web: nessuna delle due deve vedere o toccare l'archivio dell'altra.
 // node prova-archivio.js <cartella con una COPIA dell'app di oggi>
-const {chromium} = require('C:/Users/Admin/Desktop/Rilievo GitHub/node_modules/playwright'), http = require('http'), fs = require('fs'), path = require('path');
+const {chromium} = require('./trova-playwright.js'), http = require('http'), fs = require('fs'), path = require('path');
 const DIR = {vecchia: process.argv[2], nuova: __dirname}, TIPI = {html: 'text/html', js: 'text/javascript', png: 'image/png', webmanifest: 'application/json'};
 const srv = http.createServer((q, r) => { const [, d, ...f] = decodeURI(q.url.split('?')[0]).split('/'), p = DIR[d] && path.join(DIR[d], f.join('/') || 'index.html'); if (!p || !fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, {'content-type': TIPI[p.split('.').pop()] || 'text/plain'}); r.end(fs.readFileSync(p)); });
 srv.listen(0, 'localhost', async () => { let rosse = 0; const esito = (ok, t) => { if (!ok) rosse++; console.log((ok ? 'OK   ' : 'ROTTA ') + t); };

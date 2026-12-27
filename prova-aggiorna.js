@@ -1,6 +1,6 @@
 // Dopo una pubblicazione, alla prima riapertura la pagina deve usare tutti i file nuovi, non index.html nuovo con scrivi.js vecchio dalla memoria.
 // node prova-aggiorna.js
-const {chromium} = require('C:/Users/Admin/Desktop/Rilievo GitHub/node_modules/playwright'), http = require('http'), fs = require('fs'), path = require('path');
+const {chromium} = require('./trova-playwright.js'), http = require('http'), fs = require('fs'), path = require('path');
 const TIPI = {html: 'text/html', js: 'text/javascript', png: 'image/png', webmanifest: 'application/json'}; let vecchia = true, rosse = 0; const esito = (ok, t) => { if (!ok) rosse++; console.log((ok ? 'OK   ' : 'ROTTA ') + t); };
 const srv = http.createServer((q, r) => { const f = decodeURI(q.url.split('?')[0]).slice(1) || 'index.html', p = path.join(__dirname, f); if (!fs.existsSync(p)) { r.writeHead(404); return r.end(); } let d = fs.readFileSync(p); if (vecchia && f === 'sw.js') d = String(d).replace(/rilievo2-v\d+/, 'rilievo2-v0'); if (vecchia && f === 'scrivi.js') d = 'window.VECCHIO = 1;\n' + d; r.writeHead(200, {'content-type': TIPI[p.split('.').pop()] || 'text/plain', 'cache-control': 'max-age=600'}); r.end(d); });
 srv.listen(0, 'localhost', async () => { const b = await chromium.launch(), c = await b.newContext(), url = `http://localhost:${srv.address().port}/`; let p = await c.newPage(); const v = () => p.evaluate(() => !!window.VECCHIO);

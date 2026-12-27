@@ -1,6 +1,6 @@
 // Un rilievo salvato con una versione precedente si riapre identico con questa: stanze, m², lati, misure, oggetti.
 // node prova-migra.js <cartella con la versione precedente>   (git archive <commit> | tar -x -C <cartella>)
-const {chromium} = require('C:/Users/Admin/Desktop/Rilievo GitHub/node_modules/playwright'), fs = require('fs'), path = require('path'), TIPI = {html: 'text/html', js: 'text/javascript', png: 'image/png'};
+const {chromium} = require('./trova-playwright.js'), fs = require('fs'), path = require('path'), TIPI = {html: 'text/html', js: 'text/javascript', png: 'image/png'};
 let dir = path.resolve(process.argv[2]), rosse = 0; const esito = (ok, t) => { if (!ok) rosse++; console.log((ok ? 'OK   ' : 'ROTTA ') + t); };
 (async () => { const b = await chromium.launch(), c = await b.newContext({viewport: {width: 1165, height: 630}, hasTouch: true, serviceWorkers: 'block'});
   await c.route('http://prova.localhost/**', r => { const f = new URL(r.request().url()).pathname, p = path.join(dir, f === '/' ? 'index.html' : f); return fs.existsSync(p) ? r.fulfill({body: fs.readFileSync(p), contentType: TIPI[p.split('.').pop()] || 'application/json'}) : r.fulfill({status: 404}); });

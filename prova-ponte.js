@@ -1,5 +1,5 @@
 // Prove del ponte: node prova-ponte.js   (dalla shell Bash; un solo browser). FOTO=1 salva le schermate in ponte/foto
-const {chromium} = require('C:/Users/Admin/Desktop/Rilievo GitHub/node_modules/playwright'), path = require('path'), fs = require('fs');
+const {chromium} = require('./trova-playwright.js'), path = require('path'), fs = require('fs');
 let rosse = 0; const esito = (ok, t) => { if (!ok) rosse++; console.log((ok ? 'OK   ' : 'ROTTA ') + t); };
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({viewport: {width: 1165, height: 830}}), errs = []; p.on('pageerror', e => errs.push(e.stack.slice(0, 400))); p.on('dialog', d => d.accept());

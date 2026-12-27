@@ -1,5 +1,5 @@
 // Penna, dito e tasti veri (CDP) per le prove dei comandi: node prova-scrivi.js <a|b|c|d|e|f>
-const {chromium} = require('C:/Users/Admin/Desktop/Rilievo GitHub/node_modules/playwright'), path = require('path'), fs = require('fs');
+const {chromium} = require('./trova-playwright.js'), path = require('path'), fs = require('fs');
 module.exports = async (file = 'index.html') => {
   const b = await chromium.launch(), ctx = await b.newContext({viewport: {width: 1280, height: 800}, hasTouch: true}), p = await ctx.newPage(), errs = [], x = {b, p, errs, rosse: 0};
   // la pagina bloccata in un ciclo non deve bloccare la prova
