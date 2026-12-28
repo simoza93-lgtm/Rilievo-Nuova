@@ -1,0 +1,23 @@
+// Pacchetto dell'app vecchia (muri senza «cuore»): entra già chiuso, coi suoi numeri; si guarda e si esporta soltanto.
+// node prova-vecchi.js
+const {chromium} = require('./trova-playwright.js'), fs = require('fs'), path = require('path'), TIPI = {html:'text/html', js:'text/javascript', png:'image/png'};
+(async () => { let rosse = 0; const esito = (ok, t, d) => { if (!ok) rosse++; console.log((ok ? 'OK   ' : 'ROTTA ') + t + (ok ? '' : ' → ' + JSON.stringify(d))); };
+  const b = await chromium.launch(), c = await b.newContext({viewport:{width:1165, height:630}, serviceWorkers:'block'}), p = await c.newPage(), err = [], avvisi = []; p.on('pageerror', e => err.push(String(e))); p.on('dialog', d => { avvisi.push(d.message()); d.accept(); });
+  await c.route('http://prova.localhost/**', r => { const f = new URL(r.request().url()).pathname, x = path.join(__dirname, f === '/' ? 'index.html' : f); return fs.existsSync(x) ? r.fulfill({body:fs.readFileSync(x), contentType:TIPI[x.split('.').pop()] || 'application/json'}) : r.fulfill({status:404}); });
+  await p.goto('http://prova.localhost/'); await p.waitForTimeout(400);
+  const numeri = () => p.evaluate(() => { recompute(); return JSON.stringify([piano().walls.length, calcoli(piano()).map(x => x.S), genScript(piano())]); });
+  // un rilievo fatto come nell'app vecchia, con misure, una foto e due piani; poi il suo pacchetto
+  await p.evaluate(async () => { const n = blank(); n.id = 'vecchio1'; n.nome = 'Casa vecchia'; n.mod = new Date().toISOString(); R = n; const q = [[0, 0], [5, 0], [5, 4], [0, 4], [0, 0]].map(([x, y]) => ({x, y})); for (let i = 0; i < 4; i++) addSegment(piano(), q[i], q[i + 1], 'P'); piano().walls[0].mis = '4,70'; piano().walls[1].mis = '3,65'; recompute();
+    const cv = document.createElement('canvas'); cv.width = cv.height = 40; await addFotos([new File([await new Promise(ok => cv.toBlob(ok, 'image/jpeg'))], 'x.jpg', {type:'image/jpeg'})], null); window.FILE = []; saveBlob = (n, b) => FILE.push(b); });
+  const prima = await numeri(), mod = await p.evaluate(() => R.mod); await p.evaluate(() => creaPacchetto()); await p.waitForFunction(() => FILE.length === 1, null, {timeout:40000});
+  const zip = Buffer.from(await p.evaluate(async () => { let s = ''; new Uint8Array(await FILE[0].arrayBuffer()).forEach(x => s += String.fromCharCode(x)); return btoa(s); }), 'base64');
+  await p.evaluate(() => { arcDel('vecchio1'); R = vuoto(); vai('home'); }); await p.setInputFiles('#fImp', {name:'vecchio.zip', mimeType:'application/zip', buffer:zip}); await p.waitForSelector('#bExp');
+  const v = await p.evaluate(async () => ({chiuso:R.chiuso, cuore:!!piano().cuore, foto:(await fList(R.id)).length, testo:document.querySelector('#main').innerText, tasti:['bDup', 'bSop', 'bChiudi', 'bElim'].filter(x => document.getElementById(x))}));
+  esito(v.chiuso === mod && !v.cuore && v.foto === 1 && /app vecchia/.test(v.testo), 'Entra chiuso, con la foto, e lo dice', v); esito(v.tasti.join() === 'bElim', 'Niente Duplica o nuovo sopralluogo, si può eliminare', v.tasti);
+  esito(await numeri() === prima, 'Muri, m² e script identici');
+  await p.click('[data-pdis="0"]'); await p.waitForTimeout(250); const pl = await p.evaluate(() => JSON.stringify(R.piani)), s = await p.locator('#svg').boundingBox(); await p.mouse.move(s.x + 300, s.y + 200); await p.mouse.down(); await p.mouse.move(s.x + 500, s.y + 300, {steps:4}); await p.mouse.up(); await p.mouse.click(s.x + s.width / 2, s.y + s.height / 2); await p.keyboard.press('Control+z'); await p.evaluate(() => { duplicaRilievo(); duplicaRilievo(true); });
+  esito(await p.evaluate(() => JSON.stringify(R.piani)) === pl && await p.evaluate(() => arcIndex().length) === 1, 'Tocchi e comandi non lo cambiano');
+  await p.evaluate(() => vai('prj')); await p.click('#bScr'); await p.click('#bExp'); await p.waitForFunction(() => FILE.length === 2, null, {timeout:40000});
+  await p.reload(); await p.waitForTimeout(400); await p.click('[data-apri]'); esito(await p.evaluate(() => soloVista(R)) && await numeri() === prima, 'Riaperta l\'app è ancora lì, uguale');
+  const n0 = avvisi.length; await p.evaluate(async () => { try { await importaRil({nome:'x', piani:[{nome:'t', nodes:[], walls:[{id:'a', a:'q', b:'w', tipo:'P'}]}]}, 'x', null, ''); alert('entrato'); } catch (e) { alert(e.message); } }); esito(/rovinati/.test(avvisi[n0]), 'Un file coi muri rovinati è rifiutato', avvisi.slice(n0));
+  esito(!err.length, 'Nessun errore di pagina', err); console.log(rosse ? rosse + ' PROVE ROTTE' : 'TUTTE LE PROVE OK'); await b.close(); process.exit(rosse ? 1 : 0); })();
