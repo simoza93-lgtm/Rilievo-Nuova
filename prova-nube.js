@@ -102,5 +102,12 @@ srv.listen(0, 'localhost', async () => {
   const x = await apri('altro@prova.test'); await collega(x, false); esito(/non è autorizzato/.test(await elenco(x, 'autorizzato')), 'Un altro account Google non vede niente');
   const y = await apri(LEGGE); await y.context().route('https://www.gstatic.com/**', r => r.abort()); await y.evaluate(() => localStorage.setItem('rilievo2-nube', JSON.stringify({fb:{apiKey:'a', authDomain:'b', projectId:'c'}, invia:true}))); await y.reload(); await y.click('#bNew'); await y.click('[data-pdis="0"]');
   esito(await y.evaluate(() => { addSegment(piano(), [0, 0], [3, 0], 'P'); update(true); return arcPut(R) && !!arcGet(R.id) && tab === 'pianta'; }), 'Libreria Google irraggiungibile: si lavora e si salva come sempre');
+  // 9. app aperta senza rete col tablet già collegato; l'hotspot si accende dopo, senza ricaricare
+  const z = await apri(SCRIVE); await collega(z, true); await z.context().route('https://www.gstatic.com/**', r => r.abort()); giu = true; await z.reload();
+  const idz = await z.evaluate(async () => { const n = blank(); n.piani[0].cuore = Scrivi.nuovo(); n.id = uid(); n.nome = 'Senza rete'; n.mod = new Date().toISOString(); n.piani[0].cuore.walls = [['P', [0, 0], [4, 0]], ['P', [4, 0], [4, 3]], ['P', [4, 3], [0, 3]], ['P', [0, 3], [0, 0]]].map(([t, a, b]) => ({t, a, b})); R = n; update(true); arcPut(R); vai('home'); await Nube.giro(true); return n.id; });
+  const zs = await z.textContent('[data-nst]'), no = !db.has('rilievi/' + idz); await z.context().unroute('https://www.gstatic.com/**'); giu = false;
+  await z.context().route('https://www.gstatic.com/firebasejs/**', r => r.fulfill({contentType:'text/javascript', headers:{'access-control-allow-origin':'*'}, body:FINTO[/firebase-(.+)\.js/.exec(r.request().url())[1]]}));
+  await z.evaluate(() => window.dispatchEvent(new Event('online'))); const zok = await aspetta(async () => db.has('rilievi/' + idz));
+  esito(no && /da inviare/.test(zs) && zok, 'Aperta senza rete, poi arriva l\'hotspot: invia senza ricaricare', [no, zs, zok, await z.textContent('[data-nst]')]);
   esito(!errori.length, 'Nessun errore di pagina', errori);
   console.log(rosse ? rosse + ' PROVE ROTTE' : 'TUTTE LE PROVE OK'); await b.close(); srv.close(); process.exit(rosse ? 1 : 0); });
