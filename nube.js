@@ -78,9 +78,10 @@ const Nube = (() => {
     finally { giraOra = false; segni(); }
     if (ancora !== null) { const s = ancora; ancora = null; return giro(s); }
   }
+  const ore = iso => new Date(iso).toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'});
   function stato(r) { if (!r || !invia() || !attiva()) return ''; const v = inviati()[r.id];
-    if (v && v.k === chiave(r)) return (r.chiuso ? '☁ inviato' : '☁ online alle ' + new Date(v.quando).toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'})) + (v.manca ? ` (${v.manca} immagini non lette)` : '');
-    return '☁ da inviare' + (errori[r.id] ? ': ' + errori[r.id] : ''); }
+    if (v && v.k === chiave(r)) return (r.chiuso ? '☁ inviato' : '☁ online alle ' + ore(v.quando)) + (v.manca ? ` (${v.manca} immagini non lette)` : '');
+    return '☁ da inviare' + (errori[r.id] ? ': ' + errori[r.id] : '') + (v && v.quando ? ` (online fino alle ${ore(v.quando)})` : ''); }
   const segno = r => { const t = stato(r); return t ? `<span class="b${t.startsWith('☁ da') ? '' : ' g'}" data-nst="${esc(r.id)}">${esc(t)}</span>` : ''; };
   function segni() { document.querySelectorAll('[data-nst]').forEach(el => { const t = stato(el.dataset.nst === R.id ? R : arcGet(el.dataset.nst)); el.textContent = t; el.classList.toggle('g', !t.startsWith('☁ da')); }); const n = $('#nubeAvviso'); if (n) n.innerHTML = avviso(); }
 
@@ -97,6 +98,7 @@ const Nube = (() => {
   const casa = () => !attiva() ? '' : `<div id="nubeAvviso">${avviso()}</div>` + (vede() ? `<div id="nubeLista">${carte()}</div><div class="hbar" style="margin-top:20px"><h2>Su questo dispositivo</h2></div>` : '');
   async function ricarica() {
     if (!attiva()) return; errLista = '';
+    if (invia()) return giro(true);   // tornando al menù si manda subito quello che è cambiato
     try { const b = await banca(); if (b.utente() && !invia()) lista = (await entro(b.elenco(), 30000)).sort((x, y) => String(y.inviato).localeCompare(String(x.inviato))); }
     catch (e) { errLista = perche(e); }
     const el = $('#nubeLista'); if (el) el.innerHTML = carte(); segni();

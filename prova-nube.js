@@ -51,13 +51,15 @@ srv.listen(0, 'localhost', async () => {
     await bgPut({id:'sf1', ril:n.id, blob:grande}); piano().bg = {id:'sf1', pw:3200, ph:2400, ox:0, oy:3, m:0.001, rot:0, op:0.5};
     const pl2 = JSON.parse(JSON.stringify(R.piani[0])); pl2.id = uid(); pl2.nome = 'Piano primo'; delete pl2.bg; R.piani.push(pl2);
     update(true); arcPut(R); vai('home'); await Nube.giro(); return n.id; });
-  await fermo(t); esito(db.has('rilievi/' + id) && db.has(`rilievi/${id}/pezzi/dati`) && [...db.keys()].filter(k => /\/(f|s)-/.test(k)).length === 2, 'Il rilievo aperto va online con foto e sfondo', [...db.keys()]);
+  await aspetta(async () => /online alle/.test(await t.textContent('[data-nst]')), 30000); esito(db.has('rilievi/' + id) && db.has(`rilievi/${id}/pezzi/dati`) && [...db.keys()].filter(k => /\/(f|s)-/.test(k)).length === 2, 'Il rilievo aperto va online con foto e sfondo', [...db.keys()]);
   esito(scritture.slice(-2).join().endsWith('/pezzi/dati') && !/pezzi\/[fs]-/.test(scritture.slice(-2).join()), 'Le immagini partono prima, scheda e dati per ultimi', scritture);
   esito(/online alle \d/.test(await t.textContent('[data-nst]')), 'Sul tablet si legge «online alle…»', await t.textContent('[data-nst]'));
   const n0 = scritture.length; await t.evaluate(() => { R.nome = 'Casa Nuova'; save(); }); await t.waitForTimeout(350); await fermo(t);
-  esito(scritture.length === n0 && /da inviare/.test(await t.evaluate(() => { vai('home'); return document.querySelector('[data-nst]').textContent; })), 'Cambiato da meno di 5 minuti: aspetta e lo dice');
+  esito(scritture.length === n0 && /da inviare \(online fino alle \d/.test(await t.evaluate(() => { vai('prj'); return document.querySelector('[data-nst]').textContent; })), 'Cambiato da meno di 5 minuti: mentre si lavora aspetta e lo dice');
+  await t.evaluate(() => vai('home')); await aspetta(async () => /online alle/.test(await t.textContent('[data-nst]'))); const n00 = scritture.length;
+  esito(n00 === n0 + 2, 'Tornando al menù va subito'); await t.evaluate(() => { vai('prj'); R.indirizzo = 'Via Prova'; save(); }); await t.waitForTimeout(350);
   await t.evaluate(id => { const k = 'rilievo2-nube-inviati', a = JSON.parse(localStorage.getItem(k)); a[id].quando = new Date(Date.now() - 6 * 60000).toISOString(); localStorage.setItem(k, JSON.stringify(a)); }, id); await fermo(t);
-  esito(scritture.length === n0 + 2, 'Dopo 5 minuti va da solo, senza rimandare le immagini', scritture.slice(n0));
+  esito(scritture.length === n00 + 2, 'Dopo 5 minuti va da solo, senza rimandare le immagini', scritture.slice(n00)); await t.evaluate(() => vai('home'));
 
   // 3. il PC lo guarda in sola lettura
   const prima = await archivio(pc), txt = await elenco(pc, 'in corso'); esito(/Casa Nuova/.test(txt) && /in corso/.test(txt) && /1 foto/.test(txt), 'Il PC vede il rilievo «in corso»', txt);
