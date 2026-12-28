@@ -53,7 +53,7 @@ srv.listen(0, 'localhost', async () => {
     update(true); arcPut(R); vai('home'); await Nube.giro(); return n.id; });
   await fermo(t); esito(db.has('rilievi/' + id) && db.has(`rilievi/${id}/pezzi/dati`) && [...db.keys()].filter(k => /\/(f|s)-/.test(k)).length === 2, 'Il rilievo aperto va online con foto e sfondo', [...db.keys()]);
   esito(scritture.slice(-2).join().endsWith('/pezzi/dati') && !/pezzi\/[fs]-/.test(scritture.slice(-2).join()), 'Le immagini partono prima, scheda e dati per ultimi', scritture);
-  esito(/salvato online alle/.test(await t.textContent('[data-nst]')), 'Sul tablet si legge «salvato online alle…»', await t.textContent('[data-nst]'));
+  esito(/online alle \d/.test(await t.textContent('[data-nst]')), 'Sul tablet si legge «online alle…»', await t.textContent('[data-nst]'));
   const n0 = scritture.length; await t.evaluate(() => { R.nome = 'Casa Nuova'; save(); }); await t.waitForTimeout(350); await fermo(t);
   esito(scritture.length === n0 && /da inviare/.test(await t.evaluate(() => { vai('home'); return document.querySelector('[data-nst]').textContent; })), 'Cambiato da meno di 5 minuti: aspetta e lo dice');
   await t.evaluate(id => { const k = 'rilievo2-nube-inviati', a = JSON.parse(localStorage.getItem(k)); a[id].quando = new Date(Date.now() - 6 * 60000).toISOString(); localStorage.setItem(k, JSON.stringify(a)); }, id); await fermo(t);

@@ -79,7 +79,7 @@ const Nube = (() => {
     if (ancora !== null) { const s = ancora; ancora = null; return giro(s); }
   }
   function stato(r) { if (!r || !invia() || !attiva()) return ''; const v = inviati()[r.id];
-    if (v && v.k === chiave(r)) return (r.chiuso ? '☁ inviato' : '☁ salvato online alle ' + new Date(v.quando).toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'})) + (v.manca ? ` (${v.manca} immagini non lette)` : '');
+    if (v && v.k === chiave(r)) return (r.chiuso ? '☁ inviato' : '☁ online alle ' + new Date(v.quando).toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'})) + (v.manca ? ` (${v.manca} immagini non lette)` : '');
     return '☁ da inviare' + (errori[r.id] ? ': ' + errori[r.id] : ''); }
   const segno = r => { const t = stato(r); return t ? `<span class="b${t.startsWith('☁ da') ? '' : ' g'}" data-nst="${esc(r.id)}">${esc(t)}</span>` : ''; };
   function segni() { document.querySelectorAll('[data-nst]').forEach(el => { const t = stato(el.dataset.nst === R.id ? R : arcGet(el.dataset.nst)); el.textContent = t; el.classList.toggle('g', !t.startsWith('☁ da')); }); const n = $('#nubeAvviso'); if (n) n.innerHTML = avviso(); }
@@ -91,9 +91,10 @@ const Nube = (() => {
     if (errLista) return `<p class="hint">Elenco non scaricato: ${esc(errLista)}. <button class="sm" data-nub="ricarica">Riprova</button></p>`;
     if (!lista) return utente() ? '<p class="hint">Scarico l\'elenco…</p>' : '';
     if (!lista.length) return '<p class="hint">Online non c\'è ancora nessun rilievo.</p>';
-    return `<div class="rgrid">${lista.map(s => `<div class="pwrap"><button class="rcard" data-nub="apri" data-id="${esc(s.id)}"><b>${esc(s.nome || 'Senza nome')}</b><span>${esc(s.indirizzo || '')}</span><span>inviato ${esc(quando(s.inviato))}${s.foto ? ` · ${+s.foto} foto` : ''}</span><span class="b ${s.chiuso ? 's' : 'w'}">${s.chiuso ? '🔒 ' + (s.sop > 1 ? sopTxt(s) + ' ' : '') + 'chiuso il ' + giorno(s.chiuso) : 'in corso' + (s.sop > 1 ? ' · ' + sopTxt(s) : '')}</span></button></div>`).join('')}</div>`;
+    return `<div class="rgrid">${lista.map(s => `<div class="pwrap"><button class="rcard" style="min-height:0" data-nub="apri" data-id="${esc(s.id)}"><b>${esc(s.nome || 'Senza nome')}</b><span>${esc(s.indirizzo || '')}</span><span>inviato ${esc(quando(s.inviato))}${s.foto ? ` · ${+s.foto} foto` : ''}</span><span class="b ${s.chiuso ? 's' : 'w'}">${s.chiuso ? '🔒 ' + (s.sop > 1 ? sopTxt(s) + ' ' : '') + 'chiuso il ' + giorno(s.chiuso) : 'in corso' + (s.sop > 1 ? ' · ' + sopTxt(s) : '')}</span></button></div>`).join('')}</div>`;
   }
-  const casa = () => !attiva() ? '' : `<div id="nubeAvviso">${avviso()}</div>` + (invia() ? '' : `<div class="hbar"><h2>Dal tablet</h2><span class="sp"></span><button data-nub="ricarica">Aggiorna</button></div><div id="nubeLista">${carte()}</div>`);
+  const vede = () => attiva() && !invia();
+  const casa = () => !attiva() ? '' : `<div id="nubeAvviso">${avviso()}</div>` + (vede() ? `<div id="nubeLista">${carte()}</div><div class="hbar" style="margin-top:20px"><h2>Su questo dispositivo</h2></div>` : '');
   async function ricarica() {
     if (!attiva()) return; errLista = '';
     try { const b = await banca(); if (b.utente() && !invia()) lista = (await entro(b.elenco(), 30000)).sort((x, y) => String(y.inviato).localeCompare(String(x.inviato))); }
@@ -152,5 +153,5 @@ const Nube = (() => {
     document.addEventListener('visibilitychange', () => { if (document.hidden) giro(true); });   // l'app va in secondo piano: si manda quello che c'è, se si fa in tempo
     setInterval(giro, 60000); avvia();
   }
-  return {parti, giro, casa, ricarica, segno, riga, pulito, impostazioni, invia, leggiCfg};
+  return {vede, parti, giro, casa, ricarica, segno, riga, pulito, impostazioni, invia, leggiCfg};
 })();
