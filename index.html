@@ -352,7 +352,7 @@ ol.help li{margin-bottom:4px}
 
 
 </script>
-<script src="cuore.js"></script><script src="ponte.js"></script><script src="tastierino.js"></script><script src="mano.js"></script><script src="scrivi.js"></script><script src="pdf.js"></script><script>
+<script src="cuore.js"></script><script src="ponte.js"></script><script src="tastierino.js"></script><script src="mano.js"></script><script src="scrivi.js"></script><script src="pdf.js"></script><script src="nube.js"></script><script>
 "use strict";
 /* ================= utilità ================= */
 const $ = s => document.querySelector(s);
@@ -2713,7 +2713,7 @@ async function creaPacchetto() {
       if (!rec) { manca.push('manca la planimetria di sfondo del piano «' + pl.nome + '»'); continue; }
       const nm = `sfondi/${nomeFile(pl.nome)}_${pl.bg.id}.jpg`; ent.push({name:nm, blob:rec.blob}); sfondi.push({id:rec.id, file:nm}); }
     const json = (name, v) => ({name, blob:new Blob([JSON.stringify(v)], {type:'application/json'})});
-    ent.push(json('dati/rilievo.json', Object.assign({}, R, {unexp:false, demo:false})), json('dati/foto.json', meta), json('dati/sfondi.json', sfondi));
+    ent.push(json('dati/rilievo.json', Object.assign({}, Nube.pulito(R), {unexp:false, demo:false})), json('dati/foto.json', meta), json('dati/sfondi.json', sfondi));
     const zip = await makeZip(ent, (i, n) => velo(`Chiudo lo zip: ${i} di ${n}…`));
     if (R !== ril) return;
     const nome = `${fileBase()}_${adesso()}.zip`; saveBlob(nome, zip);
@@ -2949,6 +2949,7 @@ function arcIndex() { let a = []; try { a = JSON.parse(localStorage.getItem(AK) 
 function arcWriteIndex(a) { try { localStorage.setItem(AK, JSON.stringify(a)); } catch (e) {} }
 function arcGet(id) { try { const d = JSON.parse(localStorage.getItem(RK(id)) || 'null'); return d && d.piani ? d : null; } catch (e) { return null; } }
 function arcPut(r) {
+  if (r.nube) return true;   // arrivato dal tablet: si guarda, non entra nell'archivio di questo dispositivo
   if (!r.id) r.id = uid();
   let d = r; const s = r.chiuso && arcGet(r.id);   // chiuso: resta quello salvato alla chiusura, cambiano solo vista, versione degli script ed «esportato»
   if (s && s.chiuso) { d = s; ['unexp', 'cur', 'lay', 'vrot'].forEach(k => { if (k in r) d[k] = r[k]; }); d.piani.forEach(p => { const q = r.piani.find(x => x.id === p.id); if (q && q.ver) p.ver = q.ver; }); }
@@ -2979,7 +2980,7 @@ function load() {
   return (id && arcGet(id)) || (arcIndex()[0] && arcGet(arcIndex()[0].id)) || null;
 }
 function updExpBadge() { const b = $('#bExp'); if (b) { b.classList.toggle('dirty', !!R.unexp && !R.demo); b.title = R.unexp && !R.demo ? 'Ci sono modifiche non ancora esportate' : ''; } const c = $('#curName'); if (c) c.textContent = tab === 'home' ? '' : tab === 'cfg' ? '· impostazioni' : '· ' + (R.nome || 'senza nome'); }
-function openRilievo(r, disegno) { if (!alSicuro()) return false; R = r; pieno(false); ui.sel = null; ui.sezA = null; ui.undo = []; ui.redo = []; ui.fitted = false; if (disegno) apriDisegno(r.cur); else vai('prj'); try { localStorage.setItem('rilievo2-corrente', r.id); } catch (e) {} }
+function openRilievo(r, disegno) { if (!alSicuro()) return false; R = r; pieno(false); ui.sel = null; ui.sezA = null; ui.undo = []; ui.redo = []; ui.fitted = false; if (disegno) apriDisegno(r.cur); else vai('prj'); if (!r.nube) try { localStorage.setItem('rilievo2-corrente', r.id); } catch (e) {} }
 const quando = iso => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('it-IT') + ' ' + d.toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'}); };
 window.addEventListener('beforeunload', e => { clearTimeout(tSave); if (!R.demo) arcPut(R); if (R.unexp && !R.demo) { e.preventDefault(); e.returnValue = ''; } });
 function undemo() { if (R.demo) { R.demo = false; R.id = uid(); } }
@@ -3053,7 +3054,7 @@ function lascia(a) {
   ui.sel = null;
 }
 const firmaRil = r => JSON.stringify(Object.assign({}, r, {mod:0, vrot:0}));
-function vai(t) { lascia(t); tab = t; render(); window.scrollTo(0, 0); }
+function vai(t) { lascia(t); tab = t; render(); window.scrollTo(0, 0); if (t === 'home') Nube.ricarica(); }
 function indietro() {
   if (!GENITORE[tab]) return;
   if (history.state && history.state.liv === livPag(tab)) history.back(); else vai(GENITORE[tab]);
@@ -3078,7 +3079,7 @@ function render() {
   if (tab === 'pianta') {
     $('#main').innerHTML = banner + `<div class="cols"><div class="card cvcard">
       <div class="tbar">
-        ${R.chiuso ? `<div class="tcl tch"><span>🔒 ${sopTxt(R)} chiuso il ${giorno(R.chiuso)}</span>${sopTasto()}</div>` : ''}
+        ${R.nube ? `<div class="tcl tch"><span>${Nube.riga(R)}</span></div>` : R.chiuso ? `<div class="tcl tch"><span>🔒 ${sopTxt(R)} chiuso il ${giorno(R.chiuso)}</span>${sopTasto()}</div>` : ''}
         <div class="tcl"><button class="tb sm" id="bUndo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Annulla</span></button><button class="tb sm" id="bRedo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg><span>Ripeti</span></button></div>
         <div class="tcl tmain"><div class="tg" data-g="sel"><button class="tb" data-fly="sel" data-auto="1"><svg viewBox="0 0 24 24"><path d="M6 3l12 9-6 1 3.5 7-2.5 1-3.5-7L5 18z"/></svg><span>Seleziona</span><i class="car"></i></button><div class="tfly"><button class="tb" data-mode="select"><svg viewBox="0 0 24 24"><path d="M6 3l12 9-6 1 3.5 7-2.5 1-3.5-7L5 18z"/></svg><span>Seleziona</span></button><button class="tb" data-win="1" title="Tocca un angolo e poi quello opposto (anche dentro gli ambienti)"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1" stroke-dasharray="3 2.5"/><path d="M14 13l6 6M14 13h4M14 13v4"/></svg><span>Rettangolo</span></button><button class="tb" data-mode="pan"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span>Sposta vista</span></button></div></div><div class="tg" data-g="muri"><button class="tb" data-fly="muri" data-auto="1"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" stroke-width="2.2"/><path d="M6 8l-3 4M11 8l-6 8M16 8l-6 8M21 8l-6 8M21 13l-2 3" stroke-width="1.2"/></svg><span>Muri</span><i class="car"></i></button><div class="tfly"><button class="tb" data-mode="draw" data-tw="P"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" stroke-width="2.2"/><path d="M6 8l-3 4M11 8l-6 8M16 8l-6 8M21 8l-6 8M21 13l-2 3" stroke-width="1.2"/></svg><span>Perimetrali</span></button><button class="tb" data-mode="draw" data-tw="T"><svg viewBox="0 0 24 24"><path d="M3 10h18M3 14h18" stroke-width="1.9"/></svg><span>Tramezzi</span></button><button class="tb" data-mode="draw" data-tw="W" title="Ringhiera: rossa, sottile, con altezza"><svg viewBox="0 0 24 24"><path d="M3 12h18" stroke-width="1.2"/><path d="M5 8v8M9 8v8M13 8v8M17 8v8M21 8v8" stroke-width="1.2"/></svg><span>Ringhiere</span></button><button class="tb" data-mode="draw" data-tw="S" title="Superficie esterna: si disegna come un muro (linea gialla sottile). Quando si chiude, scegli la destinazione (marciapiede, terrazzo…) e escono i m²"><svg viewBox="0 0 24 24"><path d="M4 18V7l8-3 8 5v9z" stroke-dasharray="3 2"/></svg><span>Superficie</span></button><button class="tb" data-pil="1" title="Pilastro pieno: tocca, trascina e solleva per posarlo"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" fill="currentColor"/></svg><span>Pilastro</span></button></div></div><button class="tb" data-dente="1" title="Dente: tocca dove comincia, poi la parte del muro che si sposta"><svg viewBox="0 0 24 24"><path d="M3 16h8V8h10" stroke-width="2.2"/><path d="M16 19v-7M13.5 14.5L16 12l2.5 2.5" stroke-width="1.4"/></svg><span>Dente</span></button><button class="tb" data-cat="porte" title="Porte: si apre a destra il pannello con i tipi"><svg viewBox="0 0 24 24"><path d="M2 18h4M18 18h4" stroke-width="2.2"/><path d="M6 18V6M6 6a12 12 0 0 1 12 12"/></svg><span>Porte</span></button><button class="tb" data-cat="finestre" title="Finestre: si apre a destra il pannello con i tipi"><svg viewBox="0 0 24 24"><path d="M3 8h4M17 8h4M3 16h4M17 16h4" stroke-width="2.2"/><path d="M7 8v8M17 8v8M7 11h10M7 13h10"/></svg><span>Finestre</span></button><button class="tb" data-cat="scale" title="Scale e ascensore: si apre a destra il pannello con i tipi"><svg viewBox="0 0 24 24"><path d="M4 20h4v-4h4v-4h4V8h4V4"/><path d="M4 20V16M8 16v-4M12 12V8M16 8V4" stroke-width="1"/></svg><span>Scala</span></button><div class="tg" data-g="quota"><button class="tb" data-fly="quota" data-auto="1" title="Quote: quota libera o diagonale"><svg viewBox="0 0 24 24"><path d="M4 7v10M20 7v10M4 12h16M4 12l3-2.5M4 12l3 2.5M20 12l-3-2.5M20 12l-3 2.5"/></svg><span>Quota</span><i class="car"></i></button><div class="tfly"><button class="tb" data-dim="1" title="Quota libera: tocca due fili e scrivi la misura"><svg viewBox="0 0 24 24"><path d="M4 7v10M20 7v10M4 12h16M4 12l3-2.5M4 12l3 2.5M20 12l-3-2.5M20 12l-3 2.5"/></svg><span>Quota</span></button><button class="tb" data-diag="1" title="Diagonale: tocca due spigoli di una stanza e scrivi la misura (fuori squadra, trilaterazione)"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1" stroke-width="1.3"/><path d="M5 18L19 6" stroke-dasharray="2.5 2"/><circle cx="5" cy="18" r="1.6"/><circle cx="19" cy="6" r="1.6"/></svg><span>Diagonale</span></button><button class="tb" data-mode="sez" title="Sezione: tocca due punti sulla pianta, la freccia dice da che parte si guarda"><svg viewBox="0 0 24 24"><path d="M3 15h18" stroke-dasharray="4 2 1 2"/><path d="M6 15V6M6 6l-2.5 3M6 6l2.5 3M18 15V6M18 6l-2.5 3M18 6l2.5 3"/></svg><span>Sezione</span></button></div></div><button class="tb" data-guide="1" title="Misura guidata: ti porta da un tratto da misurare al successivo, stanza per stanza"><svg viewBox="0 0 24 24"><path d="M3 17h12M3 17v-3M15 17v-3M7 17v-2M11 17v-2"/><path d="M14 7h7M18 4l3 3-3 3"/></svg><span>Prossima</span></button><div class="tg" data-g="note"><button class="tb" data-fly="note" data-auto="1"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M8 11h8M8 15h5"/></svg><span>Note</span><i class="car"></i></button><div class="tfly"><button class="tb" data-mode="ink" title="Scrivi o disegna a mano libera con la penna (due dita: zoom e spostamento)"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/><path d="M3 21c3-1 5 1 8 0" stroke-width="1.3"/></svg><span>A mano</span></button><button class="tb" data-mode="text" title="Nota scritta con la tastiera"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg><span>Testo</span></button><button class="tb" data-mode="gomma" title="Passa sopra ai tratti a mano per cancellarli"><svg viewBox="0 0 24 24"><path d="M8 20h12"/><path d="M5 15l9-9 5 5-8 8H8z"/><path d="M10 10l5 5"/></svg><span>Gomma</span></button></div></div><div class="tg" data-g="disegno"><button class="tb" data-fly="disegno" data-auto="1"><svg viewBox="0 0 24 24"><path d="M3 21l7-7"/><path d="M14 3l7 7-9 9-3-1-1-3z"/><path d="M3 9h6M6 6v6" stroke-width="1.4"/></svg><span>Disegno</span><i class="car"></i></button><div class="tfly"><button class="tb" data-mode="linea" title="Linea dritta: si aggancia a spigoli, estremi e incroci; poi scrivi la lunghezza"><svg viewBox="0 0 24 24"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="1.8"/><circle cx="20" cy="4" r="1.8"/></svg><span>Linea</span></button><button class="tb" data-mode="costr" title="Linea di costruzione (proiezioni): tratteggiata, solo per agganciarsi, non va nello script"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20" stroke-dasharray="2.5 2"/></svg><span>Costruzione</span></button><button class="tb" data-mode="paral" title="Parallela a distanza: tocchi una linea, poi il lato dove va, e scrivi la distanza"><svg viewBox="0 0 24 24"><path d="M3 18h18M3 8h18" /><path d="M12 17v-8M10 11l2-2 2 2M10 15l2 2 2-2" stroke-width="1.4"/></svg><span>Parallela</span></button><button class="tb" data-mode="taglia" title="Taglia: tocchi il pezzo di linea da togliere, fra due incroci o fra un incrocio e la fine"><svg viewBox="0 0 24 24"><path d="M3 12h7M14 12h7" /><path d="M12 4v16" stroke-width="1.4"/><path d="M8 9l3 3-3 3" stroke-width="1.3"/></svg><span>Taglia</span></button><button class="tb" data-mode="estendi" title="Estendi: tocchi una linea vicino alla fine da allungare; arriva fino alla prima linea che incontra"><svg viewBox="0 0 24 24"><path d="M3 12h9" /><path d="M12 12h6" stroke-dasharray="2 2"/><path d="M20 4v16" stroke-width="1.4"/><path d="M15 9l3 3-3 3" stroke-width="1.3"/></svg><span>Estendi</span></button><button class="tb" data-csvis="1" title="Mostra o nascondi le linee di costruzione"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Vedi costr.</span></button></div></div><button class="tb" data-foto="1" title="Tocca dove ti trovi e scatta"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Foto</span></button><button class="tb" data-nord="1"><svg viewBox="0 0 24 24"><path d="M12 2l5 18-5-4-5 4z"/><path d="M12 2v14"/></svg><span>Nord</span></button><button class="tb" data-bg="1" title="Planimetria di sfondo da ricalcare (JPEG)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6"/></svg><span>Sfondo</span></button></div>
         <div class="tcl"><button class="tb sm" id="bFit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg><span>Adatta</span></button><span class="tsep"></span>${tastoGrafica()}<button class="tb sm" data-cat="layer" title="Layer: accendi, spegni e blocca"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 16.5l9 5 9-5" stroke-width="1.4"/></svg><span>Layer</span></button><button class="tb sm" id="bFull">${ui.full ? '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg><span>Esci</span>' : '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Schermo</span>'}</button></div>
@@ -3873,7 +3874,7 @@ function bindCanvas() {
         if (!ui.sel) toast('Primo angolo della selezione: tocca l\'altro angolo (verso destra: solo ciò che sta tutto dentro; verso sinistra: anche ciò che tocca).'); }
       return; }
     if (inclTap) { const q = inclTap; inclTap = null; if (pan && !pan.moved) { pan = null; if (Scrivi.presa()) Scrivi.tocca(q); else if (ui.alli) alliPick(q); else inclPick(q); return; } }
-    if (pan) { const wasMoved = pan.moved; pan = null; if (R.chiuso) { if (!wasMoved) toast(CH_NO); } else if (!wasMoved && ui.inl) closeInline(true); else if (!wasMoved && ui.mode === 'select') hit(p); else if (!wasMoved && ui.mode === 'text') newNote(p); }
+    if (pan) { const wasMoved = pan.moved; pan = null; if (R.chiuso) { if (!wasMoved) toast(chNo()); } else if (!wasMoved && ui.inl) closeInline(true); else if (!wasMoved && ui.mode === 'select') hit(p); else if (!wasMoved && ui.mode === 'text') newNote(p); }
   };
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', e => { if (inkS && e.pointerType === 'pen') return end(e);   /* se il sistema interrompe la penna il segno fatto resta */ ptrs.delete(e.pointerId); inclTap = null; inkS = null; if (lnS) lnStop(); lnS = null; lnLive(null); clearTimeout(inkT); gom = null; inkLive(null); bgTap = null; bgDrag = null; win = null; winShow(null); dimTap = null; dmDrag = null; stroke = null; ui.pilGhost = null; ui.trk = null; scDrag = null; fotoTap = null; nordTap = null; ndDrag = null; ui.scGhost = null; pan = null; pinch = null; drag = null; apDrag = null; boxTap = null; ui.ghost = null; draw(); });
   svg.addEventListener('pointerleave', e => { if (!ptrs.size) trkShow(null); if (ui.place && !ptrs.size && ui.ghost) { ui.ghost = null; draw(); } if (ui.dimHover && !ptrs.size) { ui.dimHover = null; draw(); } });
@@ -5243,7 +5244,7 @@ function renderCfg() {
   <p class="hint">Cambia solo la pianta a schermo: la Scheda PDF e lo script AutoCAD restano come sono. Vale per questo dispositivo.</p><label class="chk"><input type="checkbox" data-pref="mclassic" ${ui.mnew ? '' : 'checked'}> Misure con la grafica classica (caselle per ogni tratto, come prima del 9 novembre)</label>
   <p class="hint">Grafica nuova: linee di quota con il lucchetto sulle misure prese, pallini arancioni sui tratti da misurare; toccando una stanza o un muro compaiono anche le misure ricavate e le caselle da riempire. Vale per questo dispositivo.</p></div>
   <div class="card"><div class="cardh">Script AutoCAD <small>per tutti i rilievi</small></div>${c('qInt', 'Quote parziali interne, lato per lato (tratti di muro tra spigoli e vani)')}${c('vani', 'Larghezza dei vani (porte, finestre, ingressi, uscite)')}${c('qExt', 'Quote esterne d\'ingombro')}${c('testi', 'Nome e superficie degli ambienti')}${c('porte', 'Porte con anta e arco, girate come in pianta')}${c('note', 'Note scritte con «Testo» (nel punto in cui le hai messe)')}${c('mano', 'Note a mano (polilinee sul layer degli infissi e testi)')}
-  <p class="hint">Layer PLAN_MURI_PERIM, PLAN_MURI_INT e PLAN_INFISSI_TESTI, stile di quota STUDIO, delle porte solo il vano, osnap dello studio riattivati alla fine. Le quote libere messe con «Quota» vanno sempre nello script. I totali dei lati con porte, finestre o scale non vanno nello script, anche se li hai scritti in pianta: per averli come quota usa «Quota».</p></div>`;
+  <p class="hint">Layer PLAN_MURI_PERIM, PLAN_MURI_INT e PLAN_INFISSI_TESTI, stile di quota STUDIO, delle porte solo il vano, osnap dello studio riattivati alla fine. Le quote libere messe con «Quota» vanno sempre nello script. I totali dei lati con porte, finestre o scale non vanno nello script, anche se li hai scritti in pianta: per averli come quota usa «Quota».</p></div>${Nube.impostazioni()}`;
 }
 
 /* ================= posizione del sopralluogo ================= */
@@ -5309,9 +5310,9 @@ function renderHome() {
   const case_ = new Map(); arcIndex().sort((x, y) => (y.mod || '').localeCompare(x.mod || '')).forEach(x => { const r = x.id === R.id ? R : arcGet(x.id), k = r ? r.fam || r.id : x.id, v = case_.get(k), su = !v || (r.sop || 1) > (v.r.sop || 1), alt = su ? v && v.x : x; case_.set(k, {...(su ? {x, r} : v), da:!!(v && v.da || alt && alt.unexp)}); });
   const stato = r => r && (r.chiuso || r.sop > 1) ? `<span class="b s">${r.chiuso ? '🔒 ' + (r.sop > 1 ? sopTxt(r) + ' chiuso' : 'chiuso il ' + giorno(r.chiuso)) : sopTxt(r)}</span>` : '';
   const carta = (id, r, x, etichetta) => `<div class="pwrap"><button class="rcard" data-apri="${id}"><div class="rmini">${r && r.piani[0] ? miniPiano(r.piani.find(p => p.walls.length) || r.piani[0]) : ''}</div><b>${esc(x.nome || 'Senza nome')}</b><span>${esc(x.indirizzo || '')}</span><span>${x.mod ? 'modificato ' + quando(x.mod) : ''}</span>${etichetta}</button><button class="pdots" data-pag="${id}" title="Pagina del rilievo: dati, foto, file, duplica, elimina" aria-label="Pagina del rilievo ${esc(x.nome || 'Senza nome')}">•••</button></div>`;
-  return `<div class="hbar"><h2>I tuoi rilievi</h2><span class="sp"></span><button id="bImp">Importa</button><button id="bCfg">⚙ Impostazioni</button></div>
+  return `<div class="hbar"><h2>I tuoi rilievi</h2><span class="sp"></span><button id="bImp">Importa</button><button id="bCfg">⚙ Impostazioni</button></div>${Nube.casa()}
     <div class="rgrid"><button class="rcard radd" id="bNew"><i>+</i><span>Nuovo rilievo</span></button>
-    ${[...case_.values()].map(({x, r, da}) => carta(x.id, r, x, stato(r) + (vecchio(r) ? '<span class="b w">calcolo vecchio</span> ' : '') + (x.unexp ? '<span class="b">da esportare</span>' : '<span class="b g">esportato</span>') + (da ? ' <span class="b">precedente da esportare</span>' : ''))).join('')}</div>
+    ${[...case_.values()].map(({x, r, da}) => carta(x.id, r, x, stato(r) + (vecchio(r) ? '<span class="b w">calcolo vecchio</span> ' : '') + (x.unexp ? '<span class="b">da esportare</span>' : '<span class="b g">esportato</span>') + (da ? ' <span class="b">precedente da esportare</span>' : '') + ' ' + Nube.segno(r))).join('')}</div>
     <p class="hint">I rilievi restano nella memoria del browser di questo dispositivo. Alla fine di ogni sopralluogo tocca ••• sul rilievo e poi «Tutto (zip)».</p>`;
 }
 // totali di tutti i piani, calcolati su una copia: il ricalcolo sistema i muri e non deve toccare il rilievo vero
@@ -5333,7 +5334,7 @@ function renderPrj() {
     <div class="card"><div class="cardh">Totali <span class="sp"></span><button class="sm" data-vai="calc">Vedi tutto</button></div>
       <div class="tot"><div><b>${f2(t.int)} m²</b><span>interni</span></div><div><b>${f2(t.est)} m²</b><span>esterni</span></div><div><b>${R.piani.length}</b><span>${R.piani.length === 1 ? 'piano' : 'piani'}</span></div><div><b>${t.amb}</b><span>${t.amb === 1 ? 'ambiente' : 'ambienti'}</span></div></div>
       ${t.err ? '<p class="hint">Totali non calcolati: apri «Vedi tutto».</p>' : t.senza ? `<p class="hint">${t.senza === 1 ? 'Un ambiente non ha ancora i m²: non è nei totali.' : t.senza + ' ambienti non hanno ancora i m²: non sono nei totali.'}</p>` : ''}</div>
-    <div class="card azioni"><button id="bDup" ${R.demo ? 'disabled' : ''}>Duplica</button><button id="bElim" class="bad" ${R.demo ? 'disabled' : ''}>Elimina</button></div>
+    ${R.nube ? '' : `<div class="card azioni"><button id="bDup" ${R.demo ? 'disabled' : ''}>Duplica</button><button id="bElim" class="bad" ${R.demo ? 'disabled' : ''}>Elimina</button></div>`}
   </div><div>
     <div class="card"><div class="cardh">Piante <span class="sp"></span><button class="sm" data-ptutti>Vedi tutti (${R.piani.length})</button></div>
       <div class="fila"><button class="piu" data-piu title="Aggiungi piano">+</button>${R.piani.map((p, i) => `<div class="pp"><div class="pwrap"><button class="pcard" data-pdis="${i}">${miniPiano(p)}</button><button class="pdots" data-ppunti="${i}" title="Rinomina o elimina">•••</button></div><div class="pnome">${esc(p.nome)}</div></div>`).join('')}</div>
@@ -5377,25 +5378,26 @@ function nuovoRilievo() {
 /* ---- rilievo chiuso e sopralluoghi: R.chiuso = quando, R.sop = numero (manca = 1), R.fam = id del primo ---- */
 const chiusoQui = () => !!R.chiuso && !['home', 'cfg', 'nuovo'].includes(tab), giorno = iso => new Date(iso).toLocaleDateString('it-IT');
 const sopTxt = r => (r.sop || 1) + 'º sopralluogo', sopNome = n => (['', 'Primo', 'Secondo', 'Terzo', 'Quarto', 'Quinto'][n] || n + 'º') + ' sopralluogo';
-const CH_NO = 'Rilievo chiuso: si guarda ma non si modifica. Per continuare c\'è il tasto del nuovo sopralluogo.';
+const chNo = () => R.nube ? 'Da qui si guarda e si esporta: le modifiche si fanno sul tablet.' : 'Rilievo chiuso: si guarda ma non si modifica. Per continuare c\'è il tasto del nuovo sopralluogo.';
 const sopralluoghi = () => arcIndex().map(x => x.id === R.id ? R : arcGet(x.id)).filter(r => r && (r.fam || r.id) === (R.fam || R.id)).sort((a, b) => (a.sop || 1) - (b.sop || 1));
 function sopTasto() { const u = sopralluoghi().pop() || R; return !R.chiuso ? '<button id="bChiudi">🔒 Chiudi rilievo</button>' : (u.sop || 1) > (R.sop || 1) ? `<button class="pri" data-pag="${u.id}">Vai al ${sopTxt(u)}</button>` : `<button class="pri" id="bSop">${sopNome((R.sop || 1) + 1)}</button>`; }
-function riquadroSop() { const altri = sopralluoghi().filter(r => r.id !== R.id);
-  return `<div class="sop"><span>${R.chiuso ? `🔒 <b>${sopTxt(R)}</b> chiuso il ${giorno(R.chiuso)}` : `<b>${sopTxt(R)}</b>`}</span>${sopTasto()}${altri.filter(r => !R.chiuso || (r.sop || 1) < (R.sop || 1)).map(r => `<button class="sm" data-pag="${r.id}">Vedi il ${sopTxt(r)}${r.chiuso ? ' 🔒' : ''}${r.unexp ? ' · da esportare' : ''}</button>`).join('')}</div>`; }
+function riquadroSop() { if (R.nube) return `<div class="sop"><span>${Nube.riga(R)}</span></div>`; const altri = sopralluoghi().filter(r => r.id !== R.id);
+  return `<div class="sop"><span>${R.chiuso ? `🔒 <b>${sopTxt(R)}</b> chiuso il ${giorno(R.chiuso)}` : `<b>${sopTxt(R)}</b>`}</span>${sopTasto()}${altri.filter(r => !R.chiuso || (r.sop || 1) < (R.sop || 1)).map(r => `<button class="sm" data-pag="${r.id}">Vedi il ${sopTxt(r)}${r.chiuso ? ' 🔒' : ''}${r.unexp ? ' · da esportare' : ''}</button>`).join('')}${Nube.segno(R)}</div>`; }
 function chiudiRilievo() {
   if (!confirm('Chiudere «' + (R.nome || 'senza nome') + '»?\n\nDa adesso non si potrà più modificare, nemmeno riaprendolo. Potrai sempre guardarlo ed esportarlo, e continuare su una copia con «' + sopNome((R.sop || 1) + 1) + '».')) return;
   clearTimeout(tSave); R.chiuso = new Date().toISOString(); const fam = R.fam; R.fam = fam || R.id;
   if (!arcPut(R)) { delete R.chiuso; if (!fam) delete R.fam; toast('Non chiuso: la memoria del browser è piena.'); return; }
-  ui.undo = []; ui.redo = []; render(); toast('Rilievo chiuso.');
+  ui.undo = []; ui.redo = []; render(); toast(Nube.invia() ? 'Rilievo chiuso: lo mando online appena c\'è rete.' : 'Rilievo chiuso.'); Nube.giro();
 }
 // con un rilievo chiuso funziona solo quello che è scritto qui: un comando nuovo nasce bloccato
 const CH_OK = '#bBack,#bFull,#bFit,#bPiani,#bZoom,#zrange,#vrot button,#bGrafica,#bPamb,[data-cat="layer"],[data-apx],[data-lyv],[data-lyall],[data-vai]:not([data-vai="set"]),[data-pag],[data-pdis],[data-ptutti],[data-pvai],[data-chiudi],[data-mappe],[data-sezgo],[data-sezgo2],[data-sezt],[data-sezfit],[data-sezscr],[data-foto-id],#fvPrev,#fvNext,#fvClose,#fvPlan,#fvDl,#bExp,#bScr,#bScheda,#bFotoZip,#dScelta button,#pieno button,#bDup,#bElim,#bSop';
 document.head.insertAdjacentHTML('beforeend', `<style>body.chiuso button:not(${CH_OK}){display:none!important} body.chiuso :is(#main,#fview) :is(input,textarea,select):not(#zrange){pointer-events:none;border-color:transparent;background:none}</style>`);
 ['click', 'input', 'change', 'submit', 'focusin', 'keydown'].forEach(t => window.addEventListener(t, e => { if (!chiusoQui() || !e.target.closest) return;
   if (t === 'keydown' ? !((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) : !e.target.closest(t === 'focusin' ? 'input,textarea,select' : 'button,input,textarea,select,form,label,[data-cu]') || e.target.closest(CH_OK)) return;
-  e.preventDefault(); e.stopImmediatePropagation(); if (t === 'focusin') e.target.blur(); else if (t === 'click') toast(CH_NO); }, true));
+  e.preventDefault(); e.stopImmediatePropagation(); if (t === 'focusin') e.target.blur(); else if (t === 'click') toast(chNo()); }, true));
 // sop = nuovo sopralluogo: stessa casa, numero dopo, data di oggi; se no una copia qualsiasi, aperta e per conto suo
 async function duplicaRilievo(sop) {
+  if (R.nube) return;
   if (!alSicuro()) return; const ril = R, c = JSON.parse(JSON.stringify(R)); c.id = uid(); if (sop) { c.fam = R.fam || R.id; c.sop = (R.sop || 1) + 1; c.data = today(); } else { c.nome = (R.nome || 'Rilievo') + ' (copia)'; delete c.fam; delete c.sop; } delete c.chiuso; c.unexp = true; c.mod = new Date().toISOString(); c.demo = false;
   // prima le foto, poi il rilievo: se ci si ferma a metà nel menu non resta una copia senza foto. Gli sfondi restano in comune
   let n = 0; velo('Copio le foto…');
@@ -5407,6 +5409,7 @@ async function duplicaRilievo(sop) {
   toast('Copia creata: «' + c.nome + '», ' + (n ? n + ' foto.' : 'nessuna foto.'));
 }
 function eliminaRilievo() {
+  if (R.nube) return;
   if (!confirm('Eliminare definitivamente il ' + (R.fam ? sopTxt(R) + ' di' : 'rilievo') + ' «' + (R.nome || 'senza nome') + '»?' + (R.chiuso ? '\n\nÈ un rilievo chiuso.' : '') + (R.unexp ? '\n\nATTENZIONE: ha modifiche non esportate, andrebbero perse.' : ''))) return;
   clearTimeout(tSave); arcDel(R.id); pieno(false); const nx = arcIndex()[0]; R = (nx && arcGet(nx.id)) || vuoto(); ui.undo = []; ui.redo = []; ui.fitted = false; ui.fotos = null; indietro();
 }
@@ -5888,7 +5891,7 @@ async function importaRil(d, nome, p, detto) {
     // decisione dell'utente: i rilievi dell'app di oggi restano lì
     if (d.piani.some(x => x.walls.length && !x.cuore)) throw new Error('questo rilievo è fatto con l\'app «Rilievo» di oggi, col calcolo vecchio. Aprilo lì: la versione nuova apre solo i rilievi creati qui.');
     d.piani.forEach(x => { x.cuore = x.cuore || Scrivi.nuovo(); try { Cuore.calcola(JSON.parse(JSON.stringify(x.cuore))); } catch (err) { throw new Error('i muri di un piano sono rovinati'); } });
-    const n = Object.assign(blank(), d); n.opt = Object.assign(blank().opt, d.opt || {}); n.cur = 0; n.demo = false;
+    const n = Object.assign(blank(), d); n.opt = Object.assign(blank().opt, d.opt || {}); n.cur = 0; n.demo = false; delete n.nube;
     if (!n.id || arcIndex().some(x => x.id === n.id)) { if (n.id && !confirm('«' + (d.nome || nome) + '» è già nel menu. Aggiungerlo come copia?\n(Annulla per non importarlo)')) return; n.id = uid(); delete n.fam; }
     if (p) { velo('Copio foto e sfondi…'); try { await salvaAllegati(p, n); } catch (err) { await fDelRil(n.id); throw err; } velo(null); }
     n.unexp = false; n.mod = new Date().toISOString(); if (!arcPut(n)) return; ui.fotos = null; if (openRilievo(n) === false) return; toast(detto);
@@ -6281,6 +6284,7 @@ try { navigator.storage.persist().catch(() => {}); } catch (e) {}   // chiede al
 R = load() || vuoto();
 tab = 'home';
 render();
+Nube.parti();
 daLink();
 </script>
 <script>

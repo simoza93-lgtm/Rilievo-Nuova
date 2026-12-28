@@ -1,6 +1,6 @@
 // Rilievo: funziona anche senza rete. La pagina si prende prima dalla rete (così arrivano gli aggiornamenti), se manca la rete dalla copia salvata.
-const CACHE = 'rilievo2-v22';
-const FILES = ['./', './index.html', './cuore.js', './ponte.js', './tastierino.js', './mano.js', './scrivi.js', './pdf.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-192.png', './icons/maskable-512.png', './icons/apple-180.png'];
+const CACHE = 'rilievo2-v23';
+const FILES = ['./', './index.html', './cuore.js', './ponte.js', './tastierino.js', './mano.js', './scrivi.js', './pdf.js', './nube.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-192.png', './icons/maskable-512.png', './icons/apple-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache:'reload'})))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k.startsWith('rilievo2-'))   /* la copia dell'app di oggi non si tocca */.map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
