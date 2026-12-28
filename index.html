@@ -2951,8 +2951,8 @@ function arcGet(id) { try { const d = JSON.parse(localStorage.getItem(RK(id)) ||
 function arcPut(r) {
   if (r.nube) return true;   // arrivato dal tablet: si guarda, non entra nell'archivio di questo dispositivo
   if (!r.id) r.id = uid();
-  let d = r; const s = r.chiuso && arcGet(r.id);   // chiuso: resta quello salvato alla chiusura, cambiano solo vista, versione degli script ed «esportato»
-  if (s && s.chiuso) { d = s; ['unexp', 'cur', 'lay', 'vrot'].forEach(k => { if (k in r) d[k] = r[k]; }); d.piani.forEach(p => { const q = r.piani.find(x => x.id === p.id); if (q && q.ver) p.ver = q.ver; }); }
+  let d = r; const s = r.chiuso && arcGet(r.id);   // chiuso: resta quello salvato alla chiusura, cambiano solo vista, versione degli script, «esportato» e «archiviato»
+  if (s && s.chiuso) { d = s; ['unexp', 'cur', 'lay', 'vrot', 'arch'].forEach(k => { if (k in r) d[k] = r[k]; }); d.piani.forEach(p => { const q = r.piani.find(x => x.id === p.id); if (q && q.ver) p.ver = q.ver; }); }
   try { localStorage.setItem(RK(r.id), JSON.stringify(d)); if (r === R) pieno(false); }
   catch (e) { if (r === R) pieno(true); else toast('Memoria del browser piena: dal menu tocca ••• sui rilievi vecchi, esportali ed eliminali.'); return false; }
   const a = arcIndex().filter(x => x.id !== r.id);
@@ -2979,7 +2979,7 @@ function load() {
   let id = null; try { id = localStorage.getItem('rilievo2-corrente'); } catch (e) {}
   return (id && arcGet(id)) || (arcIndex()[0] && arcGet(arcIndex()[0].id)) || null;
 }
-function updExpBadge() { const b = $('#bExp'); if (b) { b.classList.toggle('dirty', !!R.unexp && !R.demo); b.title = R.unexp && !R.demo ? 'Ci sono modifiche non ancora esportate' : ''; } const c = $('#curName'); if (c) c.textContent = tab === 'home' ? '' : tab === 'cfg' ? '· impostazioni' : '· ' + (R.nome || 'senza nome'); }
+function updExpBadge() { const b = $('#bExp'); if (b) { b.classList.toggle('dirty', !!R.unexp && !R.demo); b.title = R.unexp && !R.demo ? 'Ci sono modifiche non ancora esportate' : ''; } const c = $('#curName'); if (c) c.textContent = tab === 'home' ? '' : tab === 'arch' ? '· archivio' : tab === 'cfg' ? '· impostazioni' : '· ' + (R.nome || 'senza nome'); }
 function openRilievo(r, disegno) { if (!alSicuro()) return false; R = r; pieno(false); ui.sel = null; ui.sezA = null; ui.undo = []; ui.redo = []; ui.fitted = false; if (disegno) apriDisegno(r.cur); else vai('prj'); if (!r.nube) try { localStorage.setItem('rilievo2-corrente', r.id); } catch (e) {} }
 const quando = iso => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('it-IT') + ' ' + d.toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'}); };
 window.addEventListener('beforeunload', e => { clearTimeout(tSave); if (!R.demo) arcPut(R); if (R.unexp && !R.demo) { e.preventDefault(); e.returnValue = ''; } });
@@ -3042,7 +3042,7 @@ function update(editor) { recompute(); draw(); if (editor) renderSide(); else re
 
 /* ================= interfaccia ================= */
 /* pagine: home (menu) > prj (rilievo), nuovo, cfg > pianta, calc, foto, set. GENITORE = dove porta «indietro» */
-const GENITORE = {prj:'home', nuovo:'home', cfg:'home', pianta:'prj', calc:'prj', foto:'prj', set:'prj', sez:'prj'};
+const GENITORE = {prj:'home', nuovo:'home', cfg:'home', arch:'home', pianta:'prj', calc:'prj', foto:'prj', set:'prj', sez:'prj'};
 const livPag = t => { let n = 0; while (GENITORE[t]) { t = GENITORE[t]; n++; } return n; };
 // una voce di cronologia per livello: così il tasto «indietro» di Android risale di una pagina invece di chiudere l'app
 function storia() { if (ui.perScheda) return; try { let n = (history.state && history.state.liv) || 0; while (n < livPag(tab)) history.pushState({liv:++n}, ''); } catch (e) {} }
@@ -3054,7 +3054,7 @@ function lascia(a) {
   ui.sel = null;
 }
 const firmaRil = r => JSON.stringify(Object.assign({}, r, {mod:0, vrot:0}));
-function vai(t) { lascia(t); tab = t; render(); window.scrollTo(0, 0); if (t === 'home') Nube.ricarica(); }
+function vai(t) { lascia(t); tab = t; render(); window.scrollTo(0, 0); if (t === 'home' || t === 'arch') Nube.ricarica(); }
 function indietro() {
   if (!GENITORE[tab]) return;
   if (history.state && history.state.liv === livPag(tab)) history.back(); else vai(GENITORE[tab]);
@@ -3075,7 +3075,7 @@ function render() {
   applicaTema(); storia(); document.body.classList.toggle('chiuso', chiusoQui());
   if (chiusoQui()) { ui.mode = 'select'; ui.place = null; ui.placeSc = ui.placeDim = ui.placeFoto = ui.placeNord = ui.winArm = ui.dente = false; if (ui.apCat !== 'layer') ui.apCat = null; }
   const bb = $('#bBack'); bb.hidden = !GENITORE[tab]; bb.textContent = GENITORE[tab] === 'home' ? '‹ Menu' : '‹ Rilievo';
-  const banner = vecchio(R) && tab !== 'home' && tab !== 'cfg' ? soloVista(R) ? '<div class="banner"><b>Rilievo dell\'app vecchia</b>: qui si guarda e si esporta. Per modificarlo aprilo nell\'app vecchia.</div>' : `<div class="banner"><b>Rilievo col calcolo vecchio</b>: «Dente», il tastierino nuovo e le domande sulle misure qui non funzionano. Per averli torna al menu e premi «Nuovo rilievo».</div>` : '';
+  const banner = vecchio(R) && !['home', 'arch', 'cfg'].includes(tab) ? soloVista(R) ? '<div class="banner"><b>Rilievo dell\'app vecchia</b>: qui si guarda e si esporta. Per modificarlo aprilo nell\'app vecchia.</div>' : `<div class="banner"><b>Rilievo col calcolo vecchio</b>: «Dente», il tastierino nuovo e le domande sulle misure qui non funzionano. Per averli torna al menu e premi «Nuovo rilievo».</div>` : '';
   if (tab === 'pianta') {
     $('#main').innerHTML = banner + `<div class="cols"><div class="card cvcard">
       <div class="tbar">
@@ -3092,7 +3092,7 @@ function render() {
   } else if (tab === 'calc') $('#main').innerHTML = banner + tastoPiani() + renderCalc();
   else if (tab === 'foto') { $('#main').innerHTML = banner + tastoPiani() + '<div id="fotoTab"></div>'; renderFotoTab(); }
   else if (tab === 'sez') { $('#main').innerHTML = banner + renderSez(); sezBind(); }
-  else if (tab === 'home') $('#main').innerHTML = renderHome();
+  else if (tab === 'home' || tab === 'arch') $('#main').innerHTML = renderHome(tab === 'arch');
   else if (tab === 'prj') { $('#main').innerHTML = banner + renderPrj(); prjFoto(); }
   else if (tab === 'nuovo') $('#main').innerHTML = renderNuovo();
   else if (tab === 'cfg') $('#main').innerHTML = renderCfg();
@@ -5305,15 +5305,16 @@ function riquadroPos() {
 }
 
 /* ================= menu iniziale e pagina del rilievo ================= */
-function renderHome() {
+function renderHome(arch) {
   // i sopralluoghi della stessa casa stanno in una scheda sola, che apre l'ultimo; i precedenti si aprono dalla sua pagina
   const case_ = new Map(); arcIndex().sort((x, y) => (y.mod || '').localeCompare(x.mod || '')).forEach(x => { const r = x.id === R.id ? R : arcGet(x.id), k = r ? r.fam || r.id : x.id, v = case_.get(k), su = !v || (r.sop || 1) > (v.r.sop || 1), alt = su ? v && v.x : x; case_.set(k, {...(su ? {x, r} : v), da:!!(v && v.da || alt && alt.unexp)}); });
   const stato = r => r && (r.chiuso || r.sop > 1) ? `<span class="b s">${r.chiuso ? '🔒 ' + (r.sop > 1 ? sopTxt(r) + ' chiuso' : 'chiuso il ' + giorno(r.chiuso)) : sopTxt(r)}</span>` : '';
   const carta = (id, r, x, etichetta) => `<div class="pwrap"><button class="rcard" data-apri="${id}"><div class="rmini">${r && r.piani[0] ? miniPiano(r.piani.find(p => p.walls.length) || r.piani[0]) : ''}</div><b>${esc(x.nome || 'Senza nome')}</b><span>${esc(x.indirizzo || '')}</span><span>${x.mod ? 'modificato ' + quando(x.mod) : ''}</span>${etichetta}</button><button class="pdots" data-pag="${id}" title="Pagina del rilievo: dati, foto, file, duplica, elimina" aria-label="Pagina del rilievo ${esc(x.nome || 'Senza nome')}">•••</button></div>`;
-  return `<div class="hbar"><h2>${Nube.vede() ? 'Dal tablet' : 'I tuoi rilievi'}</h2><span class="sp"></span>${Nube.vede() ? '<button data-nub="ricarica">Aggiorna</button>' : ''}<button id="bImp">Importa</button><button id="bCfg">⚙ Impostazioni</button></div>${Nube.casa()}
-    <div class="rgrid"><button class="rcard radd" id="bNew"><i>+</i><span>Nuovo rilievo</span></button>
-    ${[...case_.values()].map(({x, r, da}) => carta(x.id, r, x, stato(r) + (vecchio(r) ? '<span class="b w">calcolo vecchio</span> ' : '') + (x.unexp ? '<span class="b">da esportare</span>' : '<span class="b g">esportato</span>') + (da ? ' <span class="b">precedente da esportare</span>' : '') + ' ' + Nube.segno(r))).join('')}</div>
-    <p class="hint">I rilievi restano nella memoria del browser di questo dispositivo. Alla fine di ogni sopralluogo tocca ••• sul rilievo e poi «Tutto (zip)».</p>`;
+  const qui = [...case_.values()].filter(({r}) => !!(r && r.arch) === !!arch);
+  return `<div class="hbar"><h2>${arch ? 'Archivio' : Nube.vede() ? 'Dal tablet' : 'I tuoi rilievi'}</h2><span class="sp"></span>${Nube.vede() ? '<button data-nub="ricarica">Aggiorna</button>' : ''}${arch ? '' : '<button id="bImp">Importa</button><button data-vai="arch">Archivio</button><button id="bCfg">⚙ Impostazioni</button>'}</div>${Nube.casa()}
+    <div class="rgrid">${arch ? '' : '<button class="rcard radd" id="bNew"><i>+</i><span>Nuovo rilievo</span></button>'}
+    ${qui.map(({x, r, da}) => carta(x.id, r, x, stato(r) + (vecchio(r) ? '<span class="b w">calcolo vecchio</span> ' : '') + (x.unexp ? '<span class="b">da esportare</span>' : '<span class="b g">esportato</span>') + (da ? ' <span class="b">precedente da esportare</span>' : '') + ' ' + Nube.segno(r))).join('')}</div>
+    <p class="hint">${arch ? (qui.length ? 'Per rimetterne uno nel menu tocca ••• e poi «Togli dall\'archivio».' : 'Qui non c\'è nessun rilievo archiviato: nel menu tocca ••• sul rilievo e poi «Archivia».') + '</p>' : `I rilievi restano nella memoria del browser di questo dispositivo. Alla fine di ogni sopralluogo tocca ••• sul rilievo e poi «Tutto (zip)».</p>`}`;
 }
 // totali di tutti i piani, calcolati su una copia: il ricalcolo sistema i muri e non deve toccare il rilievo vero
 function riepilogo() {
@@ -5334,7 +5335,7 @@ function renderPrj() {
     <div class="card"><div class="cardh">Totali <span class="sp"></span><button class="sm" data-vai="calc">Vedi tutto</button></div>
       <div class="tot"><div><b>${f2(t.int)} m²</b><span>interni</span></div><div><b>${f2(t.est)} m²</b><span>esterni</span></div><div><b>${R.piani.length}</b><span>${R.piani.length === 1 ? 'piano' : 'piani'}</span></div><div><b>${t.amb}</b><span>${t.amb === 1 ? 'ambiente' : 'ambienti'}</span></div></div>
       ${t.err ? '<p class="hint">Totali non calcolati: apri «Vedi tutto».</p>' : t.senza ? `<p class="hint">${t.senza === 1 ? 'Un ambiente non ha ancora i m²: non è nei totali.' : t.senza + ' ambienti non hanno ancora i m²: non sono nei totali.'}</p>` : ''}</div>
-    ${R.nube ? '' : `<div class="card azioni">${soloVista(R) ? '' : `<button id="bDup" ${R.demo ? 'disabled' : ''}>Duplica</button>`}<button id="bElim" class="bad" ${R.demo ? 'disabled' : ''}>Elimina</button></div>`}
+    ${R.nube ? '' : `<div class="card azioni">${soloVista(R) ? '' : `<button id="bDup" ${R.demo ? 'disabled' : ''}>Duplica</button>`}<button id="bArch" ${R.demo ? 'disabled' : ''}>${R.arch ? 'Togli dall\'archivio' : 'Archivia'}</button><button id="bElim" class="bad" ${R.demo ? 'disabled' : ''}>Elimina</button></div>`}
   </div><div>
     <div class="card"><div class="cardh">Piante <span class="sp"></span><button class="sm" data-ptutti>Vedi tutti (${R.piani.length})</button></div>
       <div class="fila"><button class="piu" data-piu title="Aggiungi piano">+</button>${R.piani.map((p, i) => `<div class="pp"><div class="pwrap"><button class="pcard" data-pdis="${i}">${miniPiano(p)}</button><button class="pdots" data-ppunti="${i}" title="Rinomina o elimina">•••</button></div><div class="pnome">${esc(p.nome)}</div></div>`).join('')}</div>
@@ -5376,7 +5377,7 @@ function nuovoRilievo() {
   try { localStorage.setItem('rilievo2-corrente', n.id); } catch (e) {}
 }
 /* ---- rilievo chiuso e sopralluoghi: R.chiuso = quando, R.sop = numero (manca = 1), R.fam = id del primo ---- */
-const chiusoQui = () => !!R.chiuso && !['home', 'cfg', 'nuovo'].includes(tab), giorno = iso => new Date(iso).toLocaleDateString('it-IT');
+const chiusoQui = () => !!R.chiuso && !['home', 'arch', 'cfg', 'nuovo'].includes(tab), giorno = iso => new Date(iso).toLocaleDateString('it-IT');
 const sopTxt = r => (r.sop || 1) + 'º sopralluogo', sopNome = n => (['', 'Primo', 'Secondo', 'Terzo', 'Quarto', 'Quinto'][n] || n + 'º') + ' sopralluogo';
 const chNo = () => R.nube ? 'Da qui si guarda e si esporta: le modifiche si fanno sul tablet.' : soloVista(R) ? 'Rilievo dell\'app vecchia: qui si guarda e si esporta.' : 'Rilievo chiuso: si guarda ma non si modifica. Per continuare c\'è il tasto del nuovo sopralluogo.';
 const sopralluoghi = () => arcIndex().map(x => x.id === R.id ? R : arcGet(x.id)).filter(r => r && (r.fam || r.id) === (R.fam || R.id)).sort((a, b) => (a.sop || 1) - (b.sop || 1));
@@ -5390,7 +5391,7 @@ function chiudiRilievo() {
   ui.undo = []; ui.redo = []; render(); toast(Nube.invia() ? 'Rilievo chiuso: lo mando online appena c\'è rete.' : 'Rilievo chiuso.'); Nube.giro();
 }
 // con un rilievo chiuso funziona solo quello che è scritto qui: un comando nuovo nasce bloccato
-const CH_OK = '#bBack,#bFull,#bFit,#bPiani,#bZoom,#zrange,#vrot button,#bGrafica,#bPamb,[data-cat="layer"],[data-apx],[data-lyv],[data-lyall],[data-vai]:not([data-vai="set"]),[data-pag],[data-pdis],[data-ptutti],[data-pvai],[data-chiudi],[data-mappe],[data-sezgo],[data-sezgo2],[data-sezt],[data-sezfit],[data-sezscr],[data-foto-id],#fvPrev,#fvNext,#fvClose,#fvPlan,#fvDl,#bExp,#bScr,#bScheda,#bFotoZip,#dScelta button,#pieno button,#bDup,#bElim,#bSop';
+const CH_OK = '#bBack,#bFull,#bFit,#bPiani,#bZoom,#zrange,#vrot button,#bGrafica,#bPamb,[data-cat="layer"],[data-apx],[data-lyv],[data-lyall],[data-vai]:not([data-vai="set"]),[data-pag],[data-pdis],[data-ptutti],[data-pvai],[data-chiudi],[data-mappe],[data-sezgo],[data-sezgo2],[data-sezt],[data-sezfit],[data-sezscr],[data-foto-id],#fvPrev,#fvNext,#fvClose,#fvPlan,#fvDl,#bExp,#bScr,#bScheda,#bFotoZip,#dScelta button,#pieno button,#bDup,#bArch,#bElim,#bSop';
 document.head.insertAdjacentHTML('beforeend', `<style>body.chiuso button:not(${CH_OK}){display:none!important} body.chiuso :is(#main,#fview) :is(input,textarea,select):not(#zrange){pointer-events:none;border-color:transparent;background:none}</style>`);
 ['click', 'input', 'change', 'submit', 'focusin', 'keydown'].forEach(t => window.addEventListener(t, e => { if (!chiusoQui() || !e.target.closest) return;
   if (t === 'keydown' ? !((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) : !e.target.closest(t === 'focusin' ? 'input,textarea,select' : 'button,input,textarea,select,form,label,[data-cu]') || e.target.closest(CH_OK)) return;
@@ -5398,7 +5399,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>body.chiuso button:not(${C
 // sop = nuovo sopralluogo: stessa casa, numero dopo, data di oggi; se no una copia qualsiasi, aperta e per conto suo
 async function duplicaRilievo(sop) {
   if (R.nube || soloVista(R)) return;
-  if (!alSicuro()) return; const ril = R, c = JSON.parse(JSON.stringify(R)); c.id = uid(); if (sop) { c.fam = R.fam || R.id; c.sop = (R.sop || 1) + 1; c.data = today(); } else { c.nome = (R.nome || 'Rilievo') + ' (copia)'; delete c.fam; delete c.sop; } delete c.chiuso; c.unexp = true; c.mod = new Date().toISOString(); c.demo = false;
+  if (!alSicuro()) return; const ril = R, c = JSON.parse(JSON.stringify(R)); c.id = uid(); if (sop) { c.fam = R.fam || R.id; c.sop = (R.sop || 1) + 1; c.data = today(); } else { c.nome = (R.nome || 'Rilievo') + ' (copia)'; delete c.fam; delete c.sop; } delete c.chiuso; delete c.arch; c.unexp = true; c.mod = new Date().toISOString(); c.demo = false;
   // prima le foto, poi il rilievo: se ci si ferma a metà nel menu non resta una copia senza foto. Gli sfondi restano in comune
   let n = 0; velo('Copio le foto…');
   try { for (const f of await fList(ril.id)) { await fPut(Object.assign({}, f, {id:uid(), ril:c.id})); n++; } }
@@ -5407,6 +5408,13 @@ async function duplicaRilievo(sop) {
   if (sop) { if (R === ril) openRilievo(c, true); toast(`${sopTxt(c)}: parte da tutto quello che c'era, foto comprese. Il precedente resta chiuso.`); return; }
   if (tab === 'prj' && R === ril) indietro(); else if (tab === 'home') render();
   toast('Copia creata: «' + c.nome + '», ' + (n ? n + ' foto.' : 'nessuna foto.'));
+}
+// l'archivio è solo un altro elenco: i sopralluoghi della stessa casa ci vanno insieme e le misure non si toccano
+function archivia() {
+  if (R.nube) return;
+  clearTimeout(tSave); const si = !R.arch, tutti = [...sopralluoghi().filter(r => r !== R), R];   // R per ultimo: resta lui quello aperto
+  for (const r of tutti) { r.arch = si; if (!arcPut(r)) { r.arch = !si; return; } }
+  toast(si ? 'Rilievo archiviato: lo trovi in «Archivio».' : 'Rilievo rimesso nel menu.'); indietro();
 }
 function eliminaRilievo() {
   if (R.nube) return;
@@ -5438,6 +5446,7 @@ $('#main').addEventListener('click', e => {
   else if (t.id === 'bDup') duplicaRilievo();
   else if (t.id === 'bSop') duplicaRilievo(true);
   else if (t.id === 'bChiudi') chiudiRilievo();
+  else if (t.id === 'bArch') archivia();
   else if (t.id === 'bElim') eliminaRilievo();
 });
 function scriptSez(i) {
@@ -5891,7 +5900,7 @@ async function importaRil(d, nome, p, detto) {
     // i rilievi dell'app vecchia entrano già chiusi e col loro calcolo: si guardano e si esportano, le misure restano quelle
     const vec = vecchio(d); if (vec) { if (!d.piani.every(x => x.walls.every(w => [w.a, w.b].every(k => x.nodes.some(q => q.id === k))))) throw new Error('i muri di un piano sono rovinati'); d.chiuso = d.chiuso || d.mod || new Date().toISOString(); }
     else d.piani.forEach(x => { x.cuore = x.cuore || Scrivi.nuovo(); try { Cuore.calcola(JSON.parse(JSON.stringify(x.cuore))); } catch (err) { throw new Error('i muri di un piano sono rovinati'); } });
-    const n = Object.assign(blank(), d); n.opt = Object.assign(blank().opt, d.opt || {}); n.cur = 0; n.demo = false; delete n.nube;
+    const n = Object.assign(blank(), d); n.opt = Object.assign(blank().opt, d.opt || {}); n.cur = 0; n.demo = false; delete n.nube; delete n.arch;
     if (!n.id || arcIndex().some(x => x.id === n.id)) { if (n.id && !confirm('«' + (d.nome || nome) + '» è già nel menu. Aggiungerlo come copia?\n(Annulla per non importarlo)')) return; n.id = uid(); delete n.fam; }
     if (p) { velo('Copio foto e sfondi…'); try { await salvaAllegati(p, n); } catch (err) { await fDelRil(n.id); throw err; } velo(null); }
     n.unexp = false; n.mod = new Date().toISOString(); if (!arcPut(n)) return; ui.fotos = null; if (openRilievo(n) === false) return; toast(detto);

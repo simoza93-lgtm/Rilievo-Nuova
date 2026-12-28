@@ -8,7 +8,7 @@ const Nube = (() => {
   const cfg = () => leggiLS(CK), invia = () => !!(cfg().fb && cfg().invia), attiva = () => !!cfg().fb && location.protocol !== 'file:';
   const inviati = () => leggiLS(IK), segna = (id, v) => { const a = inviati(); a[id] = v; scriviLS(IK, a); };
   // la chiusura non cambia «mod»: senza «chiuso» nella chiave un rilievo già inviato resterebbe «in corso»
-  const chiave = r => (r.mod || '') + '|' + (r.chiuso || '');
+  const chiave = r => (r.mod || '') + '|' + (r.chiuso || '') + (r.arch ? '|a' : '');
   const entro = (p, ms = 90000) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('la rete non risponde')), ms); })]).finally(() => clearTimeout(t)); };
   const via = (id, pezzo) => 'rilievi/' + encodeURIComponent(id) + (pezzo ? '/pezzi/' + encodeURIComponent(pezzo) : '');
 
@@ -59,7 +59,7 @@ const Nube = (() => {
     for (const p of r.piani) if (p.bg) { const s = await bgGet(p.bg.id); await pezzo('s-' + p.bg.id, s && s.blob, 3200); }
     const foto = fs.map(f => { const m = Object.assign({}, f); ['blob', 'thumb', '_zip'].forEach(q => delete m[q]); return m; }), dati = await comprimi({r, foto});
     if (dati.length > MAX) throw new Error('il rilievo è troppo grande per l\'archivio online');
-    const ora = new Date().toISOString(), scheda = {id:r.id, nome:r.nome || '', indirizzo:r.indirizzo || '', data:r.data || '', mod:r.mod || '', chiuso:r.chiuso || '', sop:r.sop || 1, foto:foto.length, inviato:ora};
+    const ora = new Date().toISOString(), scheda = {id:r.id, nome:r.nome || '', indirizzo:r.indirizzo || '', data:r.data || '', mod:r.mod || '', chiuso:r.chiuso || '', arch:!!r.arch, sop:r.sop || 1, foto:foto.length, inviato:ora};
     // prima le foto, poi scheda e dati insieme: chi guarda non trova mai un invio a metà. Le foto eliminate si tolgono solo dopo
     await entro(b.scrivi([[via(r.id), scheda], [via(r.id, 'dati'), {b:dati}]]));
     const tolti = [...su].filter(x => !qui.has(x)); segna(r.id, {k, quando:ora, manca, pezzi:[...su]});
@@ -72,7 +72,7 @@ const Nube = (() => {
     giraOra = true;
     try { for (const x of arcIndex()) { const r = arcGet(x.id), v = r && inviati()[r.id]; if (!r || r.demo || (v && v.k === chiave(r)) || (!r.piani.some(p => p.walls.length || p.bg) && !(await fList(r.id)).length)) continue;
         if (!r.chiuso && !subito && v && v.quando && Date.now() - new Date(v.quando) < OGNI) continue;
-        try { await manda(r); delete errori[r.id]; if (r.chiuso) toast(`«${r.nome || 'Senza nome'}» inviato: ora si può aprire dal PC.`); }
+        try { await manda(r); delete errori[r.id]; if (r.chiuso && !(v && String(v.k).includes('|' + r.chiuso))) toast(`«${r.nome || 'Senza nome'}» inviato: ora si può aprire dal PC.`); }
         catch (e) { errori[r.id] = perche(e); }
         segni(); } }
     finally { giraOra = false; segni(); }
@@ -91,8 +91,8 @@ const Nube = (() => {
   function carte() {
     if (errLista) return `<p class="hint">Elenco non scaricato: ${esc(errLista)}. <button class="sm" data-nub="ricarica">Riprova</button></p>`;
     if (!lista) return utente() ? '<p class="hint">Scarico l\'elenco…</p>' : '';
-    if (!lista.length) return '<p class="hint">Online non c\'è ancora nessun rilievo.</p>';
-    return `<div class="rgrid">${lista.map(s => `<div class="pwrap"><button class="rcard" style="min-height:0" data-nub="apri" data-id="${esc(s.id)}"><b>${esc(s.nome || 'Senza nome')}</b><span>${esc(s.indirizzo || '')}</span><span>inviato ${esc(quando(s.inviato))}${s.foto ? ` · ${+s.foto} foto` : ''}</span><span class="b ${s.chiuso ? 's' : 'w'}">${s.chiuso ? '🔒 ' + (s.sop > 1 ? sopTxt(s) + ' ' : '') + 'chiuso il ' + giorno(s.chiuso) : 'in corso' + (s.sop > 1 ? ' · ' + sopTxt(s) : '')}</span></button></div>`).join('')}</div>`;
+    const l = lista.filter(s => !!s.arch === (tab === 'arch')); if (!l.length) return `<p class="hint">${tab === 'arch' ? 'Dal tablet non c\'è nessun rilievo archiviato.' : lista.length ? 'I rilievi del tablet sono tutti in «Archivio».' : 'Online non c\'è ancora nessun rilievo.'}</p>`;
+    return `<div class="rgrid">${l.map(s => `<div class="pwrap"><button class="rcard" style="min-height:0" data-nub="apri" data-id="${esc(s.id)}"><b>${esc(s.nome || 'Senza nome')}</b><span>${esc(s.indirizzo || '')}</span><span>inviato ${esc(quando(s.inviato))}${s.foto ? ` · ${+s.foto} foto` : ''}</span><span class="b ${s.chiuso ? 's' : 'w'}">${s.chiuso ? '🔒 ' + (s.sop > 1 ? sopTxt(s) + ' ' : '') + 'chiuso il ' + giorno(s.chiuso) : 'in corso' + (s.sop > 1 ? ' · ' + sopTxt(s) : '')}</span></button></div>`).join('')}</div>`;
   }
   const vede = () => attiva() && !invia();
   const casa = () => !attiva() ? '' : `<div id="nubeAvviso">${avviso()}</div>` + (vede() ? `<div id="nubeLista">${carte()}</div><div class="hbar" style="margin-top:20px"><h2>Su questo dispositivo</h2></div>` : '');
@@ -137,7 +137,7 @@ const Nube = (() => {
         <label class="chk" style="margin-top:8px"><input type="checkbox" data-nub="invia" ${c.invia ? 'checked' : ''}> Questo dispositivo invia i rilievi (solo sul tablet)</label>`}
       <p class="hint">Sul tablet: ogni rilievo va online ogni 5 minuti mentre lavori e subito quando lo chiudi. Sugli altri dispositivi si guarda e si esporta, senza modificare. Le foto online sono rimpicciolite: gli originali restano sul tablet.</p></div>`;
   }
-  const rifai = () => { if (tab === 'cfg' || tab === 'home') render(); };
+  const rifai = () => { if (['cfg', 'home', 'arch'].includes(tab)) render(); };
   async function tasto(t) {
     const a = t.dataset.nub, c = cfg();
     if (a === 'apri') return apri(t.dataset.id);
@@ -147,7 +147,7 @@ const Nube = (() => {
     if (a === 'entra' || a === 'esci') { try { const b = await banca(); await b[a](); } catch (e) { if (!/popup-closed|cancelled/.test(e && e.code || '')) alert('Accesso non riuscito: ' + perche(e)); } lista = null; rifai(); if (a === 'entra') { ricarica(); giro(); } return; }
     if (a === 'invia') { c.invia = t.checked; scriviLS(CK, c); giro(); }
   }
-  async function avvia() { if (!attiva()) return; try { await banca(); } catch (e) { errLista = perche(e); } segni(); if (tab === 'home') ricarica(); return giro(); }
+  async function avvia() { if (!attiva()) return; try { await banca(); } catch (e) { errLista = perche(e); } segni(); if (tab === 'home' || tab === 'arch') ricarica(); return giro(); }
   function parti() {
     $('#main').addEventListener('click', e => { const t = e.target.closest('button[data-nub]'); if (t) tasto(t); });
     $('#main').addEventListener('change', e => { if (e.target.dataset.nub === 'invia') tasto(e.target); });

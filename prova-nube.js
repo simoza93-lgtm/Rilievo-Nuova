@@ -95,6 +95,13 @@ srv.listen(0, 'localhost', async () => {
   await t.evaluate(async () => { const f = ui.fotos ? ui.fotos : (await loadFotos(true), ui.fotos); await fDel(f[0].id); ui.fotos = []; save(); clearTimeout(tSave); arcPut(R); const g = Nube.giro(true); await new Promise(ok => setTimeout(ok, 100)); R.nome = 'Ultimo nome'; save(); clearTimeout(tSave); arcPut(R); Nube.giro(true); await g; });
   lento = 0; esito(c0 === 1 && foto2() === 0 && /Ultimo nome/.test(db.get('rilievi/' + id2)), 'Modifica durante l\'invio rimandata; foto eliminata tolta anche online', [c0, foto2(), db.get('rilievi/' + id2)]);
 
+  // 6b. archivio: i due sopralluoghi passano in «Archivio» anche sul PC, senza rimandare le immagini; poi tornano
+  const s6 = scritture.length, inArch = () => pc.evaluate(() => [...document.querySelectorAll('#nubeLista [data-nub="apri"]')].length); await t.evaluate(() => vai('prj')); await t.click('#bArch'); await aspetta(async () => [id, id2].every(i => JSON.parse(db.get('rilievi/' + i)).arch)); await fermo(t);
+  esito([id, id2].every(i => JSON.parse(db.get('rilievi/' + i)).arch) && !scritture.slice(s6).some(p => /pezzi\/[fs]-/.test(p)), 'Archiviato sul tablet: online si aggiornano solo le schede', scritture.slice(s6));
+  await elenco(pc, 'tutti in'); const m6 = await inArch(); await pc.click('[data-vai="arch"]'); await aspetta(async () => await inArch() === 2); const a6 = await inArch(); await pc.click(`#nubeLista [data-id="${id}"]`); await pc.waitForSelector('#bExp');
+  esito(m6 === 0 && a6 === 2 && !await pc.locator('#bArch').isVisible(), 'Il PC li trova in «Archivio», li apre e non può archiviare', [m6, a6]); await pc.click('#bBack');
+  await t.evaluate(() => vai('arch')); await t.click('[data-pag]'); await t.click('#bArch'); await aspetta(async () => [id, id2].every(i => !JSON.parse(db.get('rilievi/' + i)).arch)); await fermo(t); await elenco(pc, 'Casa Nuova'); esito(await inArch() === 2, 'Tolti dall\'archivio tornano nell\'elenco del PC');
+
   // 7. stesso codice già presente sul PC (pacchetto importato): non si mescolano; il PC non invia mai
   await pc.evaluate(async id => { const n = blank(); n.piani[0].cuore = Scrivi.nuovo(); n.id = id; n.nome = 'Copia locale'; n.mod = '2099-01-01T00:00:00.000Z'; addSegment(n.piani[0], [0, 0], [1, 0], 'P'); arcPut(n); }, id);
   const s0 = scritture.length, a0 = await archivio(pc); await pc.click(`#nubeLista [data-id="${id}"]`); await pc.waitForSelector('#bExp'); const q = await pc.evaluate(async id => { await Nube.giro(true); return [R.nome, R.id, arcGet(id).nome, (await fList(id)).length]; }, id); await pc.click('#bBack'); await pc.waitForSelector('#nubeLista');
