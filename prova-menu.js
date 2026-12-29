@@ -85,6 +85,16 @@ prove.archivio = async x => { await due(x); const nomi = () => x.ev(() => [...do
   await x.premi('[data-vai="arch"]'); await x.pausa(250); await pagina(x, 'Casa A'); x.esito(await x.ev(() => document.querySelector('#bArch').textContent) === 'Togli dall\'archivio', '••• in archivio: «Togli dall\'archivio»'); await x.premi('#bArch'); await x.pausa(350); await dove(x, 'arch', false, 'tolta: si resta nell\'archivio'); await casa(x); x.esito(await nomi() === 'Casa A,Casa B' && await dati() === prima, 'rimessa nel menu, uguale a prima');
   await pagina(x, 'Casa B'); await x.premi('#bArch'); await x.pausa(350); await x.premi('#bNew'); await x.pausa(250); await casa(x); x.esito(await nomi() === 'Casa A', 'con un rilievo archiviato aperto, «Nuovo rilievo» lasciato vuoto non sporca il menu: ' + await nomi()); };
 
+// il dito che cade proprio sull'icona deve toccare il tasto: molti gestori guardano e.target.id
+prove.icone = async x => { await x.nuovo('0,30', '0,10'); const visti = new Set(), male = [];
+  const guarda = async dove => { for (const [id, ok] of await x.ev(() => [...document.querySelectorAll('button svg.ic')].map(s => { s.scrollIntoView({block: 'center'}); const r = s.getBoundingClientRect(), b = s.closest('button'); return [b.id || b.textContent.trim(), !r.width || document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b]; }))) { visti.add(id); if (!ok) male.push(dove + ': ' + id); } };
+  const tocca = async id => { const b = await x.p.locator('#' + id + ' svg.ic').boundingBox(); await x.p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await x.pausa(150); };
+  await x.comando('[data-bg]'); await guarda('sfondo vuoto');
+  await x.ev(async () => { const c = document.createElement('canvas'); c.width = 200; c.height = 100; await bgPosa(piano(), c); }); await guarda('sfondo');
+  await tocca('bBgMove'); x.esito(await x.ev(() => ui.bgMove === true), 'tocco sull\'icona di «Sposta»'); await tocca('bBgCal'); x.esito(await x.ev(() => !!ui.bgCal), 'tocco sull\'icona di «Scala con due punti»');
+  await x.ev(() => { ui.bgCal = null; ui.sel = null; }); for (const t of ['prj', 'foto', 'home']) { await x.ev(t => { tab = t; render(); }, t); await x.pausa(150); await guarda(t); }
+  await tocca('bCfg'); x.esito(await x.ev(() => tab === 'cfg'), 'tocco sull\'icona di «Impostazioni»');
+  x.esito(!male.length && ['bBgPdf', 'bBgGal', 'bBgCam', 'bChiudi', 'bFotoCam', 'bCfg'].every(k => visti.has(k)), visti.size + ' tasti con icona, sordi: ' + male.join(', ')); };
 // quanti tocchi: si contano i «premi»; i passi in più servono solo alla versione di prima
 prove.tocchi = async x => { await due(x); let n = 0; const T = async (s, i) => { n++; await x.premi(s, i); await x.pausa(300); }, s = () => st(x), dis = async () => { if ((await s()).tab !== 'pianta') await T('.pcard[data-pdis]', 0); if (!(await s()).pieno) await T('#bFull'); }, conta = t => { console.log(`   ${n} ${t}`); const k = n; n = 0; return k; }, vecchia = !!process.env.FILE, r = [];
   await T('#bNew'); await T('button[data-pdis="0"]'); await dis(); r.push(conta('nuovo rilievo, fino al disegno grande')); await casa(x); await x.pausa(200);
