@@ -5485,8 +5485,8 @@ function panToast() { if (ui.placeSc === 'pil') return; if (ui.placeSc === 'comp
   if (ui.placeSc === 'chiocciola') { toast('Parti dal palo e tira fino al bordo, dove comincia il primo gradino.'); return; } if (ui.placeSc) toast((ui.placeSc === 'lift' ? 'Ascensore' : 'Scala ' + (TIPI_SC[ui.placeSc] || '').toLowerCase()) + ': tocca dentro il vano e trascina; solleva per posarla. Nel pannello a destra scegli un altro tipo.');
   else if (ui.place) toast(apLab(ui.place) + ': appoggia la penna sul muro e trascina; solleva per posarla.' + (AP_KIND[ui.place] && AP_KIND[ui.place].inc ? ' La parte larga va verso la stanza.' : '') + ' Nel pannello a destra scegli un altro tipo.'); }
 document.addEventListener('click', e => {
-  // chi posa o sceglie altro lascia la penna di linee, segni a mano e sezione: se no continuerebbe a disegnare
-  if (/^(linea|costr|paral|taglia|estendi|ink|gomma|sez)$/.test(ui.mode) && e.target.closest('[data-cat]:not([data-cat="layer"]),[data-foto],[data-nord],[data-bg],[data-dim],[data-diag]')) { ui.mode = 'select'; ui.sezA = null; }
+  // chi posa o sceglie altro lascia la penna di linee, segni a mano e sezione: se no continuerebbe a disegnare. Con «Sfondo» anche muri e testo: lui non aspetta un tocco sul foglio e la penna farebbe un muro
+  if (/^(linea|costr|paral|taglia|estendi|ink|gomma|sez)$/.test(ui.mode) && e.target.closest('[data-cat]:not([data-cat="layer"]),[data-foto],[data-nord],[data-dim],[data-diag]') || ui.mode !== 'pan' && e.target.closest('[data-bg]')) { ui.mode = 'select'; ui.sezA = null; }
   // un comando per volta: il tasto toccato accende il suo più sotto, qui si spengono gli altri che aspettano un tocco sul foglio
   const cmd = e.target.closest('[data-mode],[data-cat]:not([data-cat="layer"]),[data-foto],[data-nord],[data-bg],[data-dim],[data-diag],[data-win],[data-pil],[data-guide]'); if (cmd) { const no = k => !(k in cmd.dataset);
     if (no('foto')) ui.placeFoto = false; if (no('nord')) ui.placeNord = false; if (no('dim') && no('diag')) { ui.placeDim = false; ui.dimA = ui.dimHover = null; } if (no('win') && ui.winArm) { ui.winArm = false; ui.winA = null; winShow(null); }
