@@ -20,7 +20,7 @@ const CHI = {P: ['P', 'w:P'], I: ['I', 'w:T'], R: ['R', 'a'], E: ['E', 'w:S'], W
 const anta = x => x.ev(() => { const o = G.ops.find(o => o.door), D = o.door, m = [(D.p0[0] + D.p1[0]) / 2 * .55 + D.c[0] * .45, (D.p0[1] + D.p1[1]) / 2 * .55 + D.c[1] * .45], c = piano().cuo; return [m[0] + c[0], -m[1] - c[1]]; });
 const casella = x => x.ev(() => { const b = ui.pbb.find(b => b.hb.kind === 'c' && b.hb.t === 'l'), c = piano().cuo; return b && [WX(b.box[0] + b.box[2] / 2) + c[0], -WY(b.box[1] + b.box[3] / 2) - c[1]]; });
 
-prove.giro = async (x, f) => { const s0 = await x.ev(() => genScript(piano())), T0 = await tutto(x), p0 = await pezzi(x), n0 = p0.reduce((s, z) => s + z[1], 0), A = await anta(x), Q = await casella(x); await x.foto('layer-tutti');
+const giro = async (x, f) => { const s0 = await x.ev(() => genScript(piano())), T0 = await tutto(x), p0 = await pezzi(x), n0 = p0.reduce((s, z) => s + z[1], 0), A = await anta(x), Q = await casella(x); await x.foto('layer-tutti');
   for (const [k, [id, v]] of Object.entries(CHI)) { const r = await prende(x, TOCCA[k] || POSTI[k]); x.esito(r === v, `acceso ${id}: tocco ${k} → ${r}`); }
   x.esito(await prende(x, A) === 'a', 'accesa: tocco lo spicchio della porta'); x.esito(await prende(x, Q) === 'casella', 'acceso Q: tocco una misura');
   for (const [id] of await x.ev(() => LAYS)) { if (f === 'lk' && 'NG'.includes(id)) continue; await metti(x, id, f, true); const p = await pezzi(x), via = p0.reduce((s, [k, n]) => s + Math.max(0, n - ((p.find(z => z[0] === k) || [])[1] || 0)), 0), nuovi = p.reduce((s, [k, n]) => s + Math.max(0, n - ((p0.find(z => z[0] === k) || [])[1] || 0)), 0);
@@ -31,8 +31,8 @@ prove.giro = async (x, f) => { const s0 = await x.ev(() => genScript(piano())), 
     if (await tutto(x) !== T0) { x.esito(false, id + ': toccando e trascinando non cambia niente'); await x.ev(() => undo()); } else x.esito(true, id + ': toccando e trascinando non cambia niente'); x.esito(await x.ev(() => genScript(piano())) === s0, id + ': script uguale');
     // rettangolo su tutto il disegno, poi elimina: quello che è spento o bloccato resta
     await metti(x, id, f, false); const p1 = await pezzi(x), via1 = p0.filter(z => !p1.some(w => w[0] === z[0] && w[1] === z[1])); x.esito(!via1.length && p1.length === p0.length, id + ': riacceso, il disegno è quello di prima'); } };
-prove.spenti = async x => { await casa(x); await prove.giro(x, 'off'); };
-prove.bloccati = async x => { await casa(x); await prove.giro(x, 'lk'); };
+prove.spenti = async x => { await casa(x); await giro(x, 'off'); };
+prove.bloccati = async x => { await casa(x); await giro(x, 'lk'); };
 // il rettangolo che prende tutto lascia stare i layer spenti e bloccati
 prove.rettangolo = async x => { await casa(x); for (const f of ['off', 'lk']) for (const id of ['P', 'I', 'R', 'E', 'S', 'H', 'D', 'C']) { await metti(x, id, f, true);
     const r = await x.ev(() => { winSelect([ui.W, ui.H], [0, 0]); const s = ui.sel, pl = piano(); const o = s && s.k === 'm' ? {w: [...new Set(s.w.map(i => layerOf(pl.walls.find(w => w.id === i))))], s: s.s.length, n: s.n.length, i: s.i.map(i => inkLay(pl.ink.find(k => k.id === i))), pil: s.pil.length} : s; ui.sel = null; return o; });
@@ -51,4 +51,4 @@ prove.comandi = async x => { await x.nuovo('0,30', '0,10'); const r = await x.ev
     S.forEach(b => { zero(); clic(b); solo[b] = attesi(); }); S.forEach(a => S.forEach(b => { if (a === b) return; zero(); clic(a); clic(b); const v = attesi(), acc = [...document.querySelectorAll('.tmain .on')].filter(q => !q.dataset.fly && !q.dataset.nt).length; if (v !== solo[b] || acc !== 1) male.push(`${a} poi ${b}: ${v}, tasti accesi ${acc}`); })); zero(); return {n: S.length, male, trovati: S.every(b => document.querySelector(b))}; });
   x.esito(r.trovati && !r.male.length, `${r.n * (r.n - 1)} coppie di comandi, sbagliate ${r.male.length} ${r.male.slice(0, 5)}`); };
 
-(async () => { const n = process.argv[2]; if (!prove[n] || n === 'giro') { console.log(Object.keys(prove).filter(k => k !== 'giro').join(' ')); return; } const x = await apri(); await prove[n](x); await x.fine(); })();
+(async () => { const n = process.argv[2]; if (!prove[n]) { console.log(Object.keys(prove).join(' ')); return; } const x = await apri(); await prove[n](x); await x.fine(); })();
