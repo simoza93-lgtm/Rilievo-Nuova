@@ -303,7 +303,7 @@ const Scrivi = (() => {
     dente = {k: w.k, t: w.t, p: w.q, frecce: [[-1, 'a'], [1, 'b']].flatMap(([d, capo]) => [-1, 1].map(v => ({capo, verso: v, p: piu(piu(w.q, e, d * 62 / s), n, v * 34 / s), g: Math.round(Math.atan2(n[1] * v, n[0] * v) * 180 / Math.PI)})))}; pannello(); draw(); }
 
   /* ---- diagonale: due spigoli della stessa stanza (anche di un vano in mezzo) ---- */
-  function diagonale(p) { if (ui.placeDim === true) return quota(p); const S = Ponte.S, c = daScr(p), A = ui.dimA, x = S.rooms.filter(r => !A || r.nome === A.r).flatMap(r => punti(r).map((v, i) => { const z = scr(v.P); return {r: r.nome, c: i, d: Math.hypot(z[0] - p[0], z[1] - p[1]) + (C.dentro(c, r.P) ? 0 : 12), P: v.P}; })).sort((a, b) => a.d - b.d)[0]; ui.dimHover = null;
+  function diagonale(p) { if (ui.placeDim === true) return quota(p); const S = Ponte.S, c = daScr(p), A = ui.dimA, inv = inVista(), x = S.rooms.filter(r => !A || r.nome === A.r).flatMap(r => punti(r).map((v, i) => { const z = scr(v.P); return {r: r.nome, c: i, d: Math.hypot(z[0] - p[0], z[1] - p[1]) + (C.dentro(c, r.P) ? 0 : 12), P: v.P}; })).filter(inv.spigolo).sort((a, b) => a.d - b.d)[0]; ui.dimHover = null;
     if (!x || x.d > 45) { draw(); toast(A ? 'La diagonale resta nella stessa stanza: tocca un suo spigolo.' : 'La diagonale va da spigolo a spigolo: tocca l’angolo della stanza.'); return; }
     if (!A) { const a = Ponte.A(piano(), x.P); ui.dimA = {r: x.r, c: x.c, x: a[0], y: a[1]}; draw(); toast('Ora tocca lo spigolo opposto, nella stessa stanza.'); return; }
     if (x.c === A.c) { toast('È lo stesso spigolo: tocca quello opposto.'); return; } ui.dimA = null; ui.placeDim = false; updTools(); draw(); openInline({kind: 'c', t: 'g', r: x.r, a: {c: A.c}, b: {c: x.c}}); }
@@ -318,10 +318,14 @@ const Scrivi = (() => {
     S.muri.forEach(m => { const e = C.norm(m.a, m.b); [-1, 1].forEach(v => { const n = [-e[1] * v * m.th / 2, e[0] * v * m.th / 2]; L.push({P: piu(m.a, n, 1), Q: piu(m.b, n, 1)}); }); });
     (piano().pil || []).forEach(p => { const R = pilRing(p).map(giu); if (p.f !== 't') R.forEach((a, i) => L.push({P: a, Q: R[(i + 1) % R.length]})); });
     L.forEach(f => { const e = C.norm(f.P, f.Q); f.n = [-e[1], e[0]]; }); return L; }
+  // coi layer spenti ci si aggancia solo a quello che si vede: gli spigoli e i contorni dei muri accesi, le aperture, i pilastri
+  function inVista() { if (!['P', 'I', 'E', 'R'].some(lOff)) return {spigolo: () => true, filo: () => true}; const lati = (P, chiuso) => P.slice(chiuso ? 0 : 1).map((p, i) => [P[chiuso ? (i + P.length - 1) % P.length : i], p]);
+    const M = G.walls.filter(w => !lOff(w.l)).map(w => ({P: w.pts.map(giu), c: w.closed})), V = M.flatMap(m => m.P), L = [...M.flatMap(m => lati(m.P, m.c)), ...(lOff('P') ? [] : (piano().pil || []).flatMap(p => lati(pilRing(p).map(giu), true)))];
+    return {spigolo: x => !!x.ap && !lOff('R') || V.some(v => C.dist(v, x.P) < .02), filo: P => L.some(([a, b]) => C.suSeg(P, a, b).d < .02)}; }
   // prima lo spigolo, se è proprio lì; poi il filo; se no il punto toccato. Il secondo punto va in squadra col primo
   function gancio(p) { const S = S_(); if (!S || ui.placeDim !== true) return null; const A = ui.dimA, px = P => { const z = scr(P); return Math.hypot(z[0] - p[0], z[1] - p[1]); }, esci = (x, snap) => { const a = Ponte.A(piano(), x.P); return {...x, x: a[0], y: a[1], snap}; };
-    const b = ganci(S).map(x => ({...x, d: px(x.P)})).sort((a, b) => a.d - b.d)[0], c = daScr(p); if (b && b.d <= 22) return esci(b, 'c');
-    const f = fili(S).map(f => ({f, ...C.suSeg(c, f.P, f.Q)})).sort((a, b) => a.d - b.d)[0]; if (f && f.d * ui.view.s <= 22) { const q = {f: f.f, P: f.q}; if (A && Math.abs(C.dot(f.f.n, C.norm(A.P, q.P))) > .7) { const v = piu(A.P, f.f.n, C.dot(C.sub(q.P, A.P), f.f.n)); if (C.suSeg(v, f.f.P, f.f.Q).d < .01) q.P = v; } return esci(q, 'f'); }
+    const v = inVista(), b = ganci(S).filter(v.spigolo).map(x => ({...x, d: px(x.P)})).sort((a, b) => a.d - b.d)[0], c = daScr(p); if (b && b.d <= 22) return esci(b, 'c');
+    const f = fili(S).map(f => ({f, ...C.suSeg(c, f.P, f.Q)})).filter(x => v.filo(x.q)).sort((a, b) => a.d - b.d)[0]; if (f && f.d * ui.view.s <= 22) { const q = {f: f.f, P: f.q}; if (A && Math.abs(C.dot(f.f.n, C.norm(A.P, q.P))) > .7) { const v = piu(A.P, f.f.n, C.dot(C.sub(q.P, A.P), f.f.n)); if (C.suSeg(v, f.f.P, f.f.Q).d < .01) q.P = v; } return esci(q, 'f'); }
     const n = A && (A.f ? A.f.n : Math.abs(c[0] - A.P[0]) >= Math.abs(c[1] - A.P[1]) ? [1, 0] : [0, 1]); return esci({l: 1, P: n ? piu(A.P, n, C.dot(C.sub(c, A.P), n)) : c}, 'l'); }
   // quota con un capo su un filo: tra due facce parallele è una misura vera, presa in squadra. {fl, p, q} oppure niente
   function traFili(S, A, B) { const a = A.f || B.f, dritto = Math.max(...a.n.map(Math.abs)) > .9999; if (!dritto) return null; const n = a.n, giusto = (x, y) => [x.P, piu(x.P, n, C.dot(C.sub(y.P, x.P), n))];

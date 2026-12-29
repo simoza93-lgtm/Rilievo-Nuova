@@ -3042,7 +3042,7 @@ function update(editor) { recompute(); draw(); if (editor) renderSide(); else re
 
 /* ================= interfaccia ================= */
 /* pagine: home (menu) > prj (rilievo), nuovo, cfg > pianta, calc, foto, set. GENITORE = dove porta «indietro» */
-const GENITORE = {prj:'home', nuovo:'home', cfg:'home', arch:'home', pianta:'prj', calc:'prj', foto:'prj', set:'prj', sez:'prj'};
+const GENITORE = {get prj() { return ui.daArch ? 'arch' : 'home'; }, nuovo:'home', cfg:'home', arch:'home', pianta:'prj', calc:'prj', foto:'prj', set:'prj', sez:'prj'};
 const livPag = t => { let n = 0; while (GENITORE[t]) { t = GENITORE[t]; n++; } return n; };
 // una voce di cronologia per livello: così il tasto «indietro» di Android risale di una pagina invece di chiudere l'app
 function storia() { if (ui.perScheda) return; try { let n = (history.state && history.state.liv) || 0; while (n < livPag(tab)) history.pushState({liv:++n}, ''); } catch (e) {} }
@@ -3054,7 +3054,7 @@ function lascia(a) {
   ui.sel = null;
 }
 const firmaRil = r => JSON.stringify(Object.assign({}, r, {mod:0, vrot:0}));
-function vai(t) { lascia(t); tab = t; render(); window.scrollTo(0, 0); if (t === 'home' || t === 'arch') Nube.ricarica(); }
+function vai(t) { lascia(t); tab = t; if (t === 'home' || t === 'arch') ui.daArch = t === 'arch'; render(); window.scrollTo(0, 0); if (t === 'home' || t === 'arch') Nube.ricarica(); }
 function indietro() {
   if (!GENITORE[tab]) return;
   if (history.state && history.state.liv === livPag(tab)) history.back(); else vai(GENITORE[tab]);
@@ -3074,7 +3074,7 @@ function render() {
   recompute();
   applicaTema(); storia(); document.body.classList.toggle('chiuso', chiusoQui());
   if (chiusoQui()) { ui.mode = 'select'; ui.place = null; ui.placeSc = ui.placeDim = ui.placeFoto = ui.placeNord = ui.winArm = ui.dente = false; if (ui.apCat !== 'layer') ui.apCat = null; }
-  const bb = $('#bBack'); bb.hidden = !GENITORE[tab]; bb.textContent = GENITORE[tab] === 'home' ? '‹ Menu' : '‹ Rilievo';
+  const bb = $('#bBack'); bb.hidden = !GENITORE[tab]; bb.textContent = {home:'‹ Menu', arch:'‹ Archivio'}[GENITORE[tab]] || '‹ Rilievo';
   const banner = vecchio(R) && !['home', 'arch', 'cfg'].includes(tab) ? soloVista(R) ? '<div class="banner"><b>Rilievo dell\'app vecchia</b>: qui si guarda e si esporta. Per modificarlo aprilo nell\'app vecchia.</div>' : `<div class="banner"><b>Rilievo col calcolo vecchio</b>: «Dente», il tastierino nuovo e le domande sulle misure qui non funzionano. Per averli torna al menu e premi «Nuovo rilievo».</div>` : '';
   if (tab === 'pianta') {
     $('#main').innerHTML = banner + `<div class="cols"><div class="card cvcard">
@@ -3432,7 +3432,7 @@ function arcPts(D, n = 16) { const a0 = Math.atan2(D.p0[1] - D.c[1], D.p0[0] - D
   return Array.from({length:n + 1}, (_, i) => { const a = a0 + da * i / n; return [D.c[0] + D.r * Math.cos(a), D.c[1] + D.r * Math.sin(a)]; }); }
 function selDoor() { const id = ui.selAp || (ui.sel && ui.sel.k === 'a' && ui.sel.ap); if (!id || !G.ops) return null; return G.ops.find(o => o.door && o.ap.id === id) || null; }
 // tocco su una porta: il vano o lo spicchio dove gira l'anta
-function doorAt(p) { const o = opAt(p); if (o && o.door) return o; const wx = WX(p[0]), wy = WY(p[1]);
+function doorAt(p) { if (!lUse('R')) return null; const o = opAt(p); if (o && o.door) return o; const wx = WX(p[0]), wy = WY(p[1]);
   return (G.ops || []).find(o => { if (!o.door) return false; const D = o.door, v = [wx - D.c[0], wy - D.c[1]], a = v[0] * D.tv[0] + v[1] * D.tv[1], b = (v[0] * D.n[0] + v[1] * D.n[1]) * D.q, w = (D.p1[0] - D.c[0]) * D.tv[0] + (D.p1[1] - D.c[1]) * D.tv[1];
     return b >= -0.02 && Math.hypot(v[0], v[1]) <= D.r + 0.05 && a * Math.sign(w) >= -0.05; }) || null; }
 function flipBtns() { const o = selDoor(); if (!o) { const q = selInc(); if (!q) return []; const I = q.I, nn = I.H ? [0, 1] : [1, 0], al = axC(I.a, I.H) + q.inc.w1 + 30 / ui.view.s, ac = (I.H ? I.a.y : I.a.x) + (I.o || 0);
@@ -5487,6 +5487,10 @@ function panToast() { if (ui.placeSc === 'pil') return; if (ui.placeSc === 'comp
 document.addEventListener('click', e => {
   // chi posa o sceglie altro lascia la penna di linee, segni a mano e sezione: se no continuerebbe a disegnare
   if (/^(linea|costr|paral|taglia|estendi|ink|gomma|sez)$/.test(ui.mode) && e.target.closest('[data-cat]:not([data-cat="layer"]),[data-foto],[data-nord],[data-bg],[data-dim],[data-diag]')) { ui.mode = 'select'; ui.sezA = null; }
+  // un comando per volta: il tasto toccato accende il suo più sotto, qui si spengono gli altri che aspettano un tocco sul foglio
+  const cmd = e.target.closest('[data-mode],[data-cat]:not([data-cat="layer"]),[data-foto],[data-nord],[data-bg],[data-dim],[data-diag],[data-win],[data-pil],[data-guide]'); if (cmd) { const no = k => !(k in cmd.dataset);
+    if (no('foto')) ui.placeFoto = false; if (no('nord')) ui.placeNord = false; if (no('dim') && no('diag')) { ui.placeDim = false; ui.dimA = ui.dimHover = null; } if (no('win') && ui.winArm) { ui.winArm = false; ui.winA = null; winShow(null); }
+    if (no('pil') && ui.placeSc === 'pil') ui.placeSc = false; if (no('bg') && ui.sel && ui.sel.k === 'bg') { ui.sel = null; ui.bgCal = null; ui.bgMove = false; renderSide(); } }
   // pannello Porte / Finestre / Scale
   const cb = e.target.closest('[data-cat]'); if (cb) { const c = cb.dataset.cat; closeFly();
     if (c === 'layer') { if (ui.apCat === 'layer') { ui.apCat = null; ui.alli = null; } else { panClose(); ui.apCat = 'layer'; } ui.ghost = null; ui.scGhost = null; updTools(); draw(); return; }
