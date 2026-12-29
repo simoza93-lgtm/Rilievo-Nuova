@@ -80,19 +80,19 @@ const Nube = (() => {
   }
   const ore = iso => new Date(iso).toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'});
   function stato(r) { if (!r || !invia() || !attiva()) return ''; const v = inviati()[r.id];
-    if (v && v.k === chiave(r)) return (r.chiuso ? '☁ inviato' : '☁ online alle ' + ore(v.quando)) + (v.manca ? ` (${v.manca} immagini non lette)` : '');
-    return '☁ da inviare' + (errori[r.id] ? ': ' + errori[r.id] : '') + (v && v.quando ? ` (online fino alle ${ore(v.quando)})` : ''); }
-  const segno = r => { const t = stato(r); return t ? `<span class="b${t.startsWith('☁ da') ? '' : ' g'}" data-nst="${esc(r.id)}">${esc(t)}</span>` : ''; };
-  function segni() { document.querySelectorAll('[data-nst]').forEach(el => { const t = stato(el.dataset.nst === R.id ? R : arcGet(el.dataset.nst)); el.textContent = t; el.classList.toggle('g', !t.startsWith('☁ da')); }); const n = $('#nubeAvviso'); if (n) n.innerHTML = avviso(); }
+    if (v && v.k === chiave(r)) return (r.chiuso ? 'inviato' : 'online alle ' + ore(v.quando)) + (v.manca ? ` (${v.manca} immagini non lette)` : '');
+    return 'da inviare' + (errori[r.id] ? ': ' + errori[r.id] : '') + (v && v.quando ? ` (online fino alle ${ore(v.quando)})` : ''); }
+  const segno = r => { const t = stato(r); return t ? `<span class="b${t.startsWith('da') ? '' : ' g'}" data-nst="${esc(r.id)}">${ico('nuvola')} ${esc(t)}</span>` : ''; };
+  function segni() { document.querySelectorAll('[data-nst]').forEach(el => { const t = stato(el.dataset.nst === R.id ? R : arcGet(el.dataset.nst)); el.innerHTML = t && ico('nuvola') + ' ' + esc(t); el.classList.toggle('g', !t.startsWith('da')); }); const n = $('#nubeAvviso'); if (n) n.innerHTML = avviso(); }
 
   /* ---- elenco e apertura (PC) ---- */
   let lista = null, errLista = '';
-  const avviso = () => !attiva() || utente() ? '' : B ? '<div class="card">☁ Salvataggio online: non sei entrato. <button class="pri" data-nub="entra">Entra con Google</button></div>' : navigator.onLine ? '<p class="hint">☁ Mi collego al salvataggio online…</p>' : '<p class="hint">☁ Senza rete: il salvataggio online riprende da solo.</p>';
+  const avviso = () => !attiva() || utente() ? '' : B ? '<div class="card">' + ico('nuvola') + ' Salvataggio online: non sei entrato. <button class="pri" data-nub="entra">Entra con Google</button></div>' : navigator.onLine ? '<p class="hint">' + ico('nuvola') + ' Mi collego al salvataggio online…</p>' : '<p class="hint">' + ico('nuvola') + ' Senza rete: il salvataggio online riprende da solo.</p>';
   function carte() {
     if (errLista) return `<p class="hint">Elenco non scaricato: ${esc(errLista)}. <button class="sm" data-nub="ricarica">Riprova</button></p>`;
     if (!lista) return utente() ? '<p class="hint">Scarico l\'elenco…</p>' : '';
     const l = lista.filter(s => !!s.arch === (tab === 'arch')); if (!l.length) return `<p class="hint">${tab === 'arch' ? 'Dal tablet non c\'è nessun rilievo archiviato.' : lista.length ? 'I rilievi del tablet sono tutti in «Archivio».' : 'Online non c\'è ancora nessun rilievo.'}</p>`;
-    return `<div class="rgrid">${l.map(s => `<div class="pwrap"><button class="rcard" style="min-height:0" data-nub="apri" data-id="${esc(s.id)}"><b>${esc(s.nome || 'Senza nome')}</b><span>${esc(s.indirizzo || '')}</span><span>inviato ${esc(quando(s.inviato))}${s.foto ? ` · ${+s.foto} foto` : ''}</span><span class="b ${s.chiuso ? 's' : 'w'}">${s.chiuso ? '🔒 ' + (s.sop > 1 ? sopTxt(s) + ' ' : '') + 'chiuso il ' + giorno(s.chiuso) : 'in corso' + (s.sop > 1 ? ' · ' + sopTxt(s) : '')}</span></button></div>`).join('')}</div>`;
+    return `<div class="rgrid">${l.map(s => `<div class="pwrap"><button class="rcard" style="min-height:0" data-nub="apri" data-id="${esc(s.id)}"><b>${esc(s.nome || 'Senza nome')}</b><span>${esc(s.indirizzo || '')}</span><span>inviato ${esc(quando(s.inviato))}${s.foto ? ` · ${+s.foto} foto` : ''}</span><span class="b ${s.chiuso ? 's' : 'w'}">${s.chiuso ? ico('chiuso') + ' ' + (s.sop > 1 ? sopTxt(s) + ' ' : '') + 'chiuso il ' + giorno(s.chiuso) : 'in corso' + (s.sop > 1 ? ' · ' + sopTxt(s) : '')}</span></button></div>`).join('')}</div>`;
   }
   const vede = () => attiva() && !invia();
   const casa = () => !attiva() ? '' : `<div id="nubeAvviso">${avviso()}</div>` + (vede() ? `<div id="nubeLista">${carte()}</div><div class="hbar" style="margin-top:20px"><h2>Su questo dispositivo</h2></div>` : '');
@@ -122,7 +122,7 @@ const Nube = (() => {
       if (manca) alert(manca + ' immagini non sono arrivate online: sono solo sul tablet.');
     } catch (e) { velo(null); alert('Rilievo non aperto: ' + perche(e)); } finally { apro = false; }
   }
-  const riga = r => `☁ Dal tablet · ${r.nube.chiuso ? `${sopTxt(r)} chiuso il ${giorno(r.nube.chiuso)}` : `${sopTxt(r)} in corso, com'era il ${esc(quando(r.nube.mod))}`} · sola lettura`;
+  const riga = r => `${ico('nuvola')} Dal tablet · ${r.nube.chiuso ? `${sopTxt(r)} chiuso il ${giorno(r.nube.chiuso)}` : `${sopTxt(r)} in corso, com'era il ${esc(quando(r.nube.mod))}`} · sola lettura`;
   // per lo zip: il rilievo com'era sul tablet, senza i segni messi qui
   const pulito = r => r.nube ? Object.assign({}, r, {id:r.nube.id, fam:r.nube.fam, chiuso:r.nube.chiuso || undefined, nube:undefined}) : r;
 

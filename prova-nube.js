@@ -83,8 +83,8 @@ srv.listen(0, 'localhost', async () => {
   // 4. chiusura senza altre modifiche, senza rete e poi con la rete
   giu = true; await t.evaluate(id => { openRilievo(arcGet(id)); }, id); await t.click('#bChiudi'); await fermo(t);
   esito(/da inviare/.test(await t.textContent('.sop [data-nst]')) && await t.evaluate(() => !!R.chiuso), 'Chiuso senza rete: resta chiuso e «da inviare»', await t.textContent('.sop'));
-  giu = false; await t.evaluate(() => window.dispatchEvent(new Event('online'))); await aspetta(async () => /☁ inviato/.test(await t.textContent('.sop [data-nst]')));
-  esito(/☁ inviato/.test(await t.textContent('.sop [data-nst]')), 'Tornata la rete parte da solo'); esito(/chiuso il/.test(await elenco(pc, 'chiuso il')), 'Il PC lo vede chiuso, anche se dopo l\'ultimo invio non era cambiato altro');
+  giu = false; await t.evaluate(() => window.dispatchEvent(new Event('online'))); await aspetta(async () => /inviato/.test(await t.textContent('.sop [data-nst]')));
+  esito(/inviato/.test(await t.textContent('.sop [data-nst]')), 'Tornata la rete parte da solo'); esito(/chiuso il/.test(await elenco(pc, 'chiuso il')), 'Il PC lo vede chiuso, anche se dopo l\'ultimo invio non era cambiato altro');
 
   // 5. secondo sopralluogo: un rilievo a parte, il primo online resta com'era
   const uno = db.get(`rilievi/${id}/pezzi/dati`); await t.click('#bSop'); await t.waitForFunction(() => R.sop === 2); await t.evaluate(() => { piano().cuore.mis.pop(); update(true); }); await t.waitForTimeout(350); await fermo(t);
