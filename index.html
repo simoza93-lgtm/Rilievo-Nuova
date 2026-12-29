@@ -317,6 +317,7 @@ ol.help li{margin-bottom:4px}
   <input type="file" id="fGal" accept="image/*" multiple hidden>
   <input type="file" id="fBgGal" accept="image/jpeg,image/png,image/*" hidden>
   <input type="file" id="fBgCam" accept="image/*" capture="environment" hidden>
+  <input type="file" id="fBgPdf" accept="application/pdf,.pdf" hidden>
 </header>
 <main id="main"></main>
 <dialog id="dScelta"></dialog>
@@ -1420,7 +1421,8 @@ function geometry(pl) {
   const P = P_(), errs = [], warns = [], T = topo(pl);
   const empty = {errs, warns, T, walls:[], lines:[], tris:[], fills:[], ops:[], comps:[], bbox:null, compAt:() => -1, resid:new Map(), facs:[], wOut:new Map(), runs:[], nonMis:0, dims:[]};
   if (!(P > 0) || !(T_() > 0)) { errs.push({t:'Spessori dei muri non validi (Impostazioni).'}); return empty; }
-  if (!pl.walls.length) return empty;
+  // sopra una stampa le quote valgono anche senza muri: numero scritto, nessun controllo col disegno
+  if (!pl.walls.length) return {...empty, dims:(pl.dims || []).filter(d => !d.dg).map(d => ({d, a:[d.a.x, d.a.y], b:[d.b.x, d.b.y], len:Math.abs(d.H ? d.b.x - d.a.x : d.b.y - d.a.y), meas:num(d.v), known:false, tied:false}))};
   const rects = [], ops = [];
   pl.walls.forEach(w => {
     const I = T.info.get(w.id); if (!I) return;
@@ -2664,6 +2666,11 @@ function spezzaPagine(pagine, css) {
   return out;
 }
 async function schedaPDF(dici) {
+  // la scheda disegna tutti i piani di seguito: gli sfondi devono essere già qui
+  const sf = ui.bgTutti = new Map(); for (const pl of R.piani) if (bgVis(pl)) { const rec = await bgGet(pl.bg.id).catch(() => null); if (rec) sf.set(pl.bg.id, URL.createObjectURL(rec.blob)); }
+  try { return await fogliPDF(dici); } finally { ui.bgTutti = null; if (tab === 'pianta') draw(); sf.forEach(u => URL.revokeObjectURL(u)); }
+}
+async function fogliPDF(dici) {
   const box = document.createElement('template'); box.innerHTML = await schedaHTML();
   const css = cssScheda(), T = tavolo();
   try {
@@ -2692,7 +2699,7 @@ async function creaPacchetto() {
     const manca = []; if (ui.fotoErr) manca.push('le foto non si leggono');
     // script: uno per piano disegnato, con la numerazione di versione di «Genera script AutoCAD»
     const ent = [], scr = [], usati = new Set(), keep = R.cur; ui.zitto = true;
-    try { R.piani.forEach((pl, i) => { if (!pl.walls.length) return; R.cur = i; recompute(); pl.ver = (pl.ver || 0) + 1;
+    try { R.piani.forEach((pl, i) => { if (!pl.walls.length && !(pl.dims || []).length) return; R.cur = i; recompute(); pl.ver = (pl.ver || 0) + 1;
       let nm = nomeFile(pl.nome), k = 2; while (usati.has(nm.toLowerCase())) nm = nomeFile(pl.nome) + '_' + k++; usati.add(nm.toLowerCase());
       scr.push({name:`script-autocad/${fileBase()}_${nm}_v${pl.ver}.scr`, blob:new Blob([genScript(pl)], {type:'text/plain'})}); }); }
     finally { R.cur = keep; recompute(); ui.zitto = false; }
@@ -2818,7 +2825,7 @@ function genScript(pl) {
   const out = [], w = (...a) => a.forEach(x => out.push(String(x)));
   const c = v => (Math.round(v * 1000) / 1000).toFixed(3), pt = p => c(p[0]) + ',' + c(p[1]);
   const LAY = {P:'PLAN_MURI_PERIM', I:'PLAN_MURI_INT', W:'PLAN_INFISSI_TESTI', R:'PLAN_INFISSI_TESTI'};
-  const bb = G.bbox, nonMis = G.nonMis, sp = scrParts(), est = pl.cuore && bb ? Ponte.certoFuori(pl, bb) : [true, true];
+  const bb = G.bbox, nonMis = G.nonMis, sp = scrParts(), est = pl.cuore && bb ? Ponte.certoFuori(pl, bb) : [!!bb, !!bb];
   w('; =====================================================',
     '; Rilievo: ' + (ascii(R.nome) || '-') + ' - ' + ascii(pl.nome),
     '; Indirizzo: ' + (ascii(R.indirizzo) || '-') + '   Data rilievo: ' + R.data,
@@ -2911,7 +2918,7 @@ function genScript(pl) {
       if (I.H) w('_.TEXT', '_S', 'STUDIO', '_J', '_BC', pt([m - 0.05, f + sg * L / 2]), '0.17', '90', txt);
       else w('_.TEXT', '_S', 'STUDIO', '_J', '_BC', pt([f + sg * L / 2, m + 0.05]), '0.17', '0', txt); });
   }
-  if ((R.opt.qInt || R.opt.qExt || sp.dims.length) && bb) {
+  if ((R.opt.qInt || R.opt.qExt) && bb || sp.dims.length) {
     w('DIMSCALE', '1', 'DIMTXT', '0.17', 'DIMASZ', '0.13', 'DIMGAP', '0.09', 'DIMEXE', '0.18', 'DIMEXO', '0.06',
       'DIMBLK', '.', 'DIMSE1', '1', 'DIMSE2', '1', 'DIMTIH', '1', 'DIMTOH', '1', 'DIMTAD', '0',
       'DIMDEC', '2', 'DIMLUNIT', '2', 'DIMZIN', '0', 'DIMRND', '0', 'DIMDSEP', '.',
@@ -3201,6 +3208,7 @@ function fit(sopra = 0) {
   ui.prima = null;
   const pl = piano(); let bb = G && G.bbox;
   { const g = sagOn(pl) && sagGeo(pl); if (g) bb = !bb && !pl.nodes.length ? g.bbox : bb ? [Math.min(bb[0], g.bbox[0]), Math.min(bb[1], g.bbox[1]), Math.max(bb[2], g.bbox[2]), Math.max(bb[3], g.bbox[3])] : bb; }   // «Adatta» inquadra anche la sagoma
+  if (!bb && !pl.nodes.length && bgVis(pl)) bb = bgBox(pl.bg);
   if (!bb) { if (!pl.nodes.length) { ui.view = {x:-1, y:-1, s:Math.min(ui.W / 16, ui.H / 12)}; return; } bb = [Math.min(...pl.nodes.map(n => n.x)), Math.min(...pl.nodes.map(n => n.y)), Math.max(...pl.nodes.map(n => n.x)), Math.max(...pl.nodes.map(n => n.y))]; }
   // con il pannello Porte/Finestre aperto (vista non girata) la pianta sta a sinistra del pannello
   const pan = sopra || ui.apCat && !((R && R.vrot) || 0) && ui.W > 600 ? 200 : 0, W = ui.W - pan;
@@ -3691,7 +3699,7 @@ function draw() {
   s += flipSvg();
   updGuide();
   svg.innerHTML = `<g id="vg"${(R && R.vrot) ? ` transform="${rotT()}"` : ''}>${s}</g>`; uprightTexts(svg.querySelector('#vg'));
-  const em = $('#empty'); if (em) em.innerHTML = (pl.walls.length || (pl.notes || []).length) ? '' : `<div><b>Disegna la pianta con il dito, la penna o il mouse.</b><br>Puoi fare il contorno in un solo tratto: gli angoli si raddrizzano da soli.<br>Poi passa a «Seleziona», tocca un muro e inserisci la misura.</div>`;
+  const em = $('#empty'); if (em) em.innerHTML = (pl.walls.length || pl.bg || (pl.notes || []).length) ? '' : `<div><b>Disegna la pianta con il dito, la penna o il mouse.</b><br>Puoi fare il contorno in un solo tratto: gli angoli si raddrizzano da soli.<br>Poi passa a «Seleziona», tocca un muro e inserisci la misura.</div>`;
 }
 // casella di una misura sulla tavola: piena = misura presa, numero grigio = ricavata, tratteggiata vuota = da misurare
 // numero di una quota senza casella (grafica nuova); lucchetto accanto alle misure prese
@@ -4643,6 +4651,7 @@ function sagPanHtml() {
 const bgGet = id => ftx('readonly', st => st.get(id), 'sfondi'), bgPut = rec => ftx('readwrite', st => st.put(rec), 'sfondi'), bgDel = id => ftx('readwrite', st => st.delete(id), 'sfondi');
 function bgUrl(pl) {
   const bg = pl.bg; if (!bg) return null;
+  if (ui.bgTutti) return ui.bgTutti.get(bg.id) || null;
   if (ui.bgImg && ui.bgImg.id === bg.id) return ui.bgImg.url;
   if (!ui.bgLoading || ui.bgLoading !== bg.id) { ui.bgLoading = bg.id;
     bgGet(bg.id).then(rec => { if (ui.bgImg && ui.bgImg.url) URL.revokeObjectURL(ui.bgImg.url); ui.bgImg = {id:bg.id, url:rec ? URL.createObjectURL(rec.blob) : null}; ui.bgLoading = null; if (tab === 'pianta') draw(); }).catch(() => { ui.bgLoading = null; }); }
@@ -4652,6 +4661,8 @@ function bgUrl(pl) {
 const bgC = bg => { const t = bg.rot * Math.PI / 180, u = bg.pw * bg.m / 2, v = bg.ph * bg.m / 2; return [bg.ox + u * Math.cos(t) - v * Math.sin(t), -(-bg.oy + u * Math.sin(t) + v * Math.cos(t))]; };
 function bgRotate(bg, d) { const c = bgC(bg), t = d * Math.PI / 180, x = bg.ox - c[0], y = -(bg.oy - c[1]);
   bg.ox = r4(c[0] + x * Math.cos(t) - y * Math.sin(t)); bg.oy = r4(c[1] - (x * Math.sin(t) + y * Math.cos(t))); bg.rot = Math.round(((bg.rot + d) % 360 + 360) % 360 * 100) / 100; }
+const bgVis = pl => !!pl.bg && !pl.bg.hide && !lOff('B');
+const bgBox = bg => { const t = bg.rot * Math.PI / 180, w = bg.pw * bg.m, h = bg.ph * bg.m, P = [[0, 0], [w, 0], [w, h], [0, h]].map(([u, v]) => [bg.ox + u * Math.cos(t) - v * Math.sin(t), bg.oy - u * Math.sin(t) - v * Math.cos(t)]), x = P.map(p => p[0]), y = P.map(p => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
 function bgSvg(pl) {
   const bg = pl.bg; if (!bg || bg.hide) return ''; const url = bgUrl(pl); if (!url) return '';
   const k = bg.m * ui.view.s, sel = ui.sel && ui.sel.k === 'bg';
@@ -4663,15 +4674,45 @@ async function bgLoad(file) {
     const img = await createImageBitmap(file), MAX = 3200, f = Math.min(1, MAX / Math.max(img.width, img.height));
     const cv = document.createElement('canvas'); cv.width = Math.round(img.width * f); cv.height = Math.round(img.height * f);
     const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
-    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88)), id = uid();
-    await bgPut({id, ril:R.id, blob});
-    pushUndo(); undemo();   // il vecchio sfondo resta nell'archivio: «Annulla» deve poterlo riavere
-    // prima posa: larga quanto l'80% della vista, al centro (poi si porta in scala con due punti)
-    const vw = ui.W / ui.view.s * 0.8, m = vw / cv.width, ox = WX(ui.W * 0.1), oy = WY(ui.H / 2) + cv.height * m / 2;
-    pl.bg = {id, pw:cv.width, ph:cv.height, ox:r4(ox), oy:r4(oy), m, rot:0, op:0.5, hide:false, lock:false};
-    ui.sel = {k:'bg'}; ui.bgMove = false; save(); draw(); renderSide();
-    toast('Planimetria caricata. Portala in scala con «Scala con due punti», poi bloccala e ricalca i muri.');
+    await bgPosa(pl, cv);
   } catch (e) { toast('Immagine non leggibile: usa un JPEG o un PNG.'); }
+}
+// m = metri per pixel, se la scala si sa già (PDF)
+async function bgPosa(pl, cv, m) {
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88)), id = uid(), inScala = !!m;
+  await bgPut({id, ril:R.id, blob});
+  pushUndo(); undemo();   // il vecchio sfondo resta nell'archivio: «Annulla» deve poterlo riavere
+  // prima posa al centro della vista: larga l'80% se la scala non si sa (poi si fa con due punti)
+  m = m || ui.W / ui.view.s * 0.8 / cv.width; const ox = WX(ui.W / 2) - cv.width * m / 2, oy = WY(ui.H / 2) + cv.height * m / 2;
+  pl.bg = {id, pw:cv.width, ph:cv.height, ox:r4(ox), oy:r4(oy), m, rot:0, op:0.5, hide:false, lock:false};
+  ui.sel = {k:'bg'}; ui.bgMove = false; save(); if (inScala && !pl.walls.length) fit(); draw(); renderSide();
+  toast(inScala ? 'Planimetria caricata in scala. Controllala con «Quota» su una misura che conosci: se non torna usa «Scala con due punti».' : 'Planimetria caricata. Portala in scala con «Scala con due punti», poi bloccala e ricalca i muri.');
+}
+// PDF: la pagina scelta diventa un'immagine qui sul dispositivo, col lettore di Mozilla (lib/). Il foglio ha misure vere: con la scala della stampa è già in scala
+async function bgPdf(file) {
+  if (!file) return; const pl = piano(); let op;
+  try {
+    velo('Apro il PDF…'); const J = await import('./lib/pdfjs.js'); J.GlobalWorkerOptions.workerSrc = new URL('lib/pdfjs-worker.js', document.baseURI).href;
+    op = J.getDocument({data:new Uint8Array(await file.arrayBuffer()), wasmUrl:new URL('lib/', document.baseURI).href}); const doc = await op.promise; velo(null);
+    const s = await chiediPdf(doc.numPages); if (!s) return;
+    velo('Leggo la pagina…'); const pg = await doc.getPage(s.pag), u = pg.getViewport({scale:1}), k = 5000 / Math.max(u.width, u.height), vp = pg.getViewport({scale:k}), cv = document.createElement('canvas');
+    cv.width = Math.round(vp.width); cv.height = Math.round(vp.height); await pg.render({canvas:cv, viewport:vp}).promise;
+    ui.nuovo = null; await bgPosa(pl, cv, s.den ? 0.0254 / 72 * s.den / k : 0);
+  } catch (e) { toast(e && e.name === 'PasswordException' ? 'Il PDF è protetto da una password: salvane una copia senza.' : 'PDF non leggibile. Prova a salvarlo di nuovo o a esportare un’immagine JPG.'); }
+  finally { velo(null); if (op) op.destroy(); }
+}
+// quale pagina e in che scala è stampata; null se si chiude senza scegliere
+function chiediPdf(n) {
+  const dlg = $('#dScelta'); let s = null;
+  dlg.innerHTML = `<div class="cardh">Planimetria da PDF <span class="sp"></span><button data-chiudi>Chiudi</button></div>
+    ${n > 1 ? `<label class="l" for="pdfPag">Pagina (da 1 a ${n})</label><input id="pdfPag" type="number" inputmode="numeric" min="1" max="${n}" value="1">` : ''}
+    <label class="l" for="pdfDen">Scala della stampa: 1 a</label><input id="pdfDen" type="number" inputmode="numeric" min="1" value="100">
+    <p class="hint">Vale se il PDF è stampato in scala, non con «adatta al foglio».</p>
+    <div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="pri" data-pdf="1">Carica in scala</button><button data-pdf="0">Non la so: uso due punti</button></div>`;
+  const f = e => { const t = e.target.closest('[data-pdf]'); if (!t) return; const pag = n > 1 ? +$('#pdfPag').value : 1, den = +$('#pdfDen').value, male = !(Number.isInteger(pag) && pag >= 1 && pag <= n) ? '#pdfPag' : t.dataset.pdf === '1' && !(den > 0) ? '#pdfDen' : '';
+    if (male) { e.stopImmediatePropagation(); $(male).select(); return; } s = {pag, den:t.dataset.pdf === '1' ? den : 0}; };
+  dlg.addEventListener('click', f, true); dlg.showModal();
+  return new Promise(ok => dlg.addEventListener('close', () => { dlg.removeEventListener('click', f, true); ok(s); }, {once:true}));
 }
 // taratura: due tocchi sull'immagine e la distanza vera tra i due punti
 function bgCalTap(p) {
@@ -4979,8 +5020,8 @@ function renderSide() {
   }
   if (ui.sel && ui.sel.k === 'bg') { const bg = pl.bg;
     el.innerHTML = `<div class="cardh">Planimetria di sfondo <span class="sp"></span>${bg ? '<button class="sm bad" id="bBgDel">Elimina</button>' : ''}</div>` + (!bg ? `
-      <p class="hint">Carica una planimetria in JPEG (anche una foto della planimetria di carta): resta sotto il disegno come carta da lucido. La porti in scala toccando due punti di cui conosci la distanza, poi ricalchi i muri e inserisci le misure come sempre.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bBgGal">🖼 Dalla galleria</button><button id="bBgCam">📷 Fotografa</button></div>` : `
+      <p class="hint">Carica una planimetria in PDF o in JPEG (anche una foto della planimetria di carta): resta sotto il disegno come carta da lucido. La porti in scala toccando due punti di cui conosci la distanza, poi ricalchi i muri e inserisci le misure come sempre.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bBgGal">🖼 Dalla galleria</button><button id="bBgCam">📷 Fotografa</button><button id="bBgPdf">📄 PDF</button></div>` : `
       <div class="grid"><div class="c2"><label class="l">Trasparenza</label><input type="range" id="iBgOp" min="0.1" max="1" step="0.05" value="${bg.op}"></div></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;margin:6px 0"><label class="chk"><input type="checkbox" id="cBgHide" ${bg.hide ? 'checked' : ''}> Nascondi</label><label class="chk"><input type="checkbox" id="cBgLock" ${bg.lock ? 'checked' : ''}> Blocca</label></div>
       <h3>Scala</h3>
@@ -4989,7 +5030,7 @@ function renderSide() {
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button id="bBgMove" class="${ui.bgMove ? 'on' : ''}" ${bg.lock ? 'disabled' : ''}>✋ ${ui.bgMove ? 'Sposta: attivo' : 'Sposta'}</button>
         <button id="bBgL90" ${bg.lock ? 'disabled' : ''}>↺ 90°</button><button id="bBgR90" ${bg.lock ? 'disabled' : ''}>↻ 90°</button><button id="bBgL" ${bg.lock ? 'disabled' : ''}>↺ 0,5°</button><button id="bBgR" ${bg.lock ? 'disabled' : ''}>↻ 0,5°</button>
         <span class="mut" style="font-size:13px">${String(bg.rot).replace('.', ',')}°</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button id="bBgGal">🖼 Sostituisci dalla galleria</button><button id="bBgCam">📷 Sostituisci con una foto</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button id="bBgGal">🖼 Sostituisci dalla galleria</button><button id="bBgCam">📷 Sostituisci con una foto</button><button id="bBgPdf">📄 Sostituisci con un PDF</button></div>
       <p class="hint">Con «Sposta» attivo trascini l'immagine con un dito; due dita spostano sempre la vista. Per ricalcare passa a «Muri»: l'immagine resta sotto. Quando le misure spostano i muri l'immagine resta ferma: è solo una traccia e non va nello script. La planimetria resta su questo dispositivo (non entra nel file .json esportato).</p>`);
     updTools(); renderMsgs(); return; }
   if (ui.sel && ui.sel.k === 'm') { const m = ui.sel, ws = m.w.map(id => pl.walls.find(x => x.id === id)).filter(Boolean), nAp = ws.reduce((t, w) => t + (w.ap || []).length, 0);
@@ -5364,7 +5405,7 @@ function renderNuovo() {
   return `<div class="prj nuovo"><div>${datiRilievo()}</div>
     <div class="card azioni" style="position:sticky;top:8px"><div class="cardh">Come cominci</div>
       <button class="pri" data-pdis="0">Disegna da zero</button>
-      <button data-nfoto="fBgGal">Foto della planimetria: dalla galleria</button><button data-nfoto="fBgCam">Foto della planimetria: scatta</button>
+      <button data-nfoto="fBgGal">Foto della planimetria: dalla galleria</button><button data-nfoto="fBgCam">Foto della planimetria: scatta</button><button data-nfoto="fBgPdf">Planimetria in PDF</button>
       <button id="bDxf">Importa DXF</button>
       <p class="hint">La foto va sullo sfondo, da portare in scala e ricalcare. Il DXF si converte in una pagina a parte e torna qui come rilievo nuovo: le misure le scrivi sul posto.</p></div></div>`;
 }
@@ -5527,6 +5568,7 @@ document.addEventListener('click', e => {
   if (ui.sel && ui.sel.k === 'bg') { const idb = e.target.id, bg = piano().bg;
     if (idb === 'bBgGal') { $('#fBgGal').click(); return; }
     if (idb === 'bBgCam') { $('#fBgCam').click(); return; }
+    if (idb === 'bBgPdf') { $('#fBgPdf').click(); return; }
     if (bg && idb === 'bBgDel') { if (!confirm('Eliminare la planimetria di sfondo di questo piano?')) return; pushUndo(); delete piano().bg; ui.bgCal = null; ui.bgMove = false; save(); draw(); renderSide(); return; }
     if (bg && idb === 'bBgCal') { ui.bgCal = ui.bgCal ? null : {a:null}; ui.bgMove = false; renderSide(); draw(); if (ui.bgCal) toast('Tocca il primo punto di cui conosci la distanza (per esempio l\'estremo di una parete quotata).'); return; }
     if (bg && idb === 'bBgMove') { ui.bgMove = !ui.bgMove; ui.bgCal = null; renderSide(); return; }
@@ -5809,13 +5851,13 @@ function schedaPiante(pagina, dettagli) {
     ui.perScheda = true; if (tab !== 'pianta') { tab = 'pianta'; render(); } ui.labels = true; ui.apCat = null; ui.mode = 'select'; const svg = $('#svg');
     R.piani.forEach((pl, i) => {
       R.cur = i; R.vrot = 0; ui.sel = null; recompute(); ui.Wr = ui.W = ui.Hr = ui.H = L; fit();
-      const c = [ui.view.x + L / 2 / ui.view.s, ui.view.y + L / 2 / ui.view.s], vuoto = !pl.walls.length && !(pl.notes || []).length && !(pl.stairs || []).length && !(pl.pil || []).length; if (vuoto) return;
+      const c = [ui.view.x + L / 2 / ui.view.s, ui.view.y + L / 2 / ui.view.s], stampa = !pl.walls.length && bgVis(pl), vuoto = !stampa && !pl.walls.length && !(pl.dims || []).length && !(pl.notes || []).length && !(pl.stairs || []).length && !(pl.pil || []).length; if (vuoto) return;
       const voci = pl.cuore ? Scrivi.voci() : [], p = {nome:pl.nome, tab:schedaTab(pl), manca:voci.length, vera:!!pl.walls.length && !voci.some(v => v.hb.t !== 'h' && v.hb.t !== 'dav') && (!pl.cuore || !Scrivi.aperte().length)};
       for (const den of [50, 75, 100, 200, 500, 1000, 5000]) {
         const s = 1000 / den * PXMM; ui.view = {s, x:c[0] - L / 2 / s, y:c[1] - L / 2 / s}; draw();
         p.den = den; p.svg = `<svg viewBox="0 0 ${L} ${L}" width="${L}" height="${L}">${svg.innerHTML.replace(/ id="[^"]*"/g, '')}</svg>`; p.rosse = /class="cuq" color="var\(--bad\)"/.test(p.svg); p.fuori = !!pl.cuore && Scrivi.fuori().some(z => z.det && !z.m);
         const m = document.createElement('div'); m.innerHTML = p.svg; T.box.replaceChildren(m); const O = m.firstChild.getBoundingClientRect(), E = [1e9, 1e9, -1e9, -1e9];
-        m.querySelectorAll('line,rect,circle,path,polygon,polyline,text').forEach(e => { const r = e.getBoundingClientRect(); if (!r.width && !r.height) return; E[0] = Math.min(E[0], r.left - O.left); E[1] = Math.min(E[1], r.top - O.top); E[2] = Math.max(E[2], r.right - O.left); E[3] = Math.max(E[3], r.bottom - O.top); });
+        m.querySelectorAll('line,rect,circle,path,polygon,polyline,text' + (stampa ? ',image' : '')).forEach(e => { const r = e.getBoundingClientRect(); if (!r.width && !r.height) return; E[0] = Math.min(E[0], r.left - O.left); E[1] = Math.min(E[1], r.top - O.top); E[2] = Math.max(E[2], r.right - O.left); E[3] = Math.max(E[3], r.bottom - O.top); });
         const w = Math.ceil(E[2] - E[0] + 8), h = Math.ceil(E[3] - E[1] + 8);
         const f = ['A4', ...(den > 75 ? ['A3'] : [])].flatMap(k => [[k, ...FOGLI[k]], [k, FOGLI[k][1], FOGLI[k][0]]]).find(([k, W, H]) => { const t = document.createElement('template'); t.innerHTML = pagina({...p, svg:'', foglio:k, W, H}, i); T.box.replaceChildren(); T.metti(t.content.firstElementChild); const a = T.box.querySelector('.spl'); p.k = Math.min(1, a.clientWidth / w, a.clientHeight / h); return p.k === 1 || den === 5000; });   // un segno rimasto lontanissimo: il piano si rimpicciolisce, non si perde mai
         if (!f) continue; if (p.k < 1) p.vera = false;
@@ -5891,6 +5933,7 @@ const onFoto = async e => { const fs = [...e.target.files]; e.target.value = '';
   if (tab === 'pianta') { draw(); if (n && pt) { ui.morePt = pt; showMore(); } else if (n) toast(n === 1 ? 'Foto salvata.' : n + ' foto salvate.'); } else if (tab === 'foto') renderFotoTab(); else if (tab === 'prj') prjFoto(); };
 $('#fCam').onchange = onFoto; $('#fGal').onchange = onFoto;
 $('#fBgGal').onchange = $('#fBgCam').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (tab !== 'pianta') apriDisegno(R.cur); bgLoad(f); };
+$('#fBgPdf').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (tab !== 'pianta') apriDisegno(R.cur); bgPdf(f); };
 $('#fImp').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { const zip = /\.zip$/i.test(f.name) || /zip/.test(f.type); if (zip) velo('Apro il pacchetto…');

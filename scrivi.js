@@ -223,7 +223,7 @@ const Scrivi = (() => {
     if (hb.t === 'w') { if (v === null) z.o.lp = 1; else { z.o.w = v; delete z.o.lp; if (a) ricorda(a, 'w', t); if (larga) a.l2 = fN(v + .4); } return fine(); }
     if (hb.t === 'p') { if (z.par && v === null) { C.riporta(S, S.u); tieni(p => p !== z.par); } else if (v !== null) { const n = {a: z.a.ap ? z.a : {P: z.a.P}, b: z.b.ap ? z.b : {P: z.b.P}, v, m: v}; if (z.par) Object.assign(z.par, n); else st.par.push(n); } return fine(); }
     if (hb.t === 'n') { if (v === null) piano().dims = piano().dims.filter(d => d !== z.d); else z.d.v = fN(v); return fine(); }
-    if (hb.nota) { if (hb.lib) { const [m, f] = hb.lib === 'b' ? [z.b, z.a] : [z.a, z.b]; m.P = piu(f.P, C.norm(f.P, m.P), v); }   // il capo libero va alla distanza scritta
+    if (hb.nota) { if (hb.lib && hb.lib !== 'ab') { const [m, f] = hb.lib === 'b' ? [z.b, z.a] : [z.a, z.b]; m.P = piu(f.P, C.norm(f.P, m.P), v); }   // il capo libero va alla distanza scritta
       const pl = piano(), e = x => { const p = Ponte.A(pl, x.P); return dimEndFor(pl, {x: p[0], y: p[1]}); }; (pl.dims = pl.dims || []).push({id: uid(), nota: 1, ...z.q, a: e(z.a), b: e(z.b), v: fN(v)}); return fine(); }
     if (hb.t === 'q' && !z.base) { const e = x => x.ap ? {ap: x.ap, s: x.s} : {P: C.misura(S, {A: x.A, B: x.A}, 0).P}; st.par.push({a: e(z.a), b: e(z.b), v, m: v, q: z.q}); return fine(); }
     if (z.vecchia) st.mis = st.mis.filter(m => m !== z.vecchia); if (v === null) { riprova(st); return fine(); }
@@ -347,7 +347,7 @@ const Scrivi = (() => {
     const c = gemelli(A).flatMap(a => gemelli(B).map(b => [a, b])).sort((x, y) => passi(...x) - passi(...y)).find(x => prova(...x)); if (!c) return nota('tra questi due punti non c’è un muro dritto da seguire');
     const n = c.map(x => C.nome(M, x.A)), g = S.st.mis.findIndex(m => !m.persa && !m.diag && !m.fili && [m.A, m.B].every(z => n.includes(C.nome(M, z)))); return lato(...c) || (g >= 0 ? {t: 'm', m: g} : fuori(...c)); }
   function quotaFilo(S, A, B) { if (C.dist(A.P, B.P) < .02) return null; const d = C.sub(B.P, A.P), nota = (t, x) => ({t: 'q', r: '', H: Math.abs(d[0]) >= Math.abs(d[1]), o: 0, a: {x: A.P}, b: {x: B.P}, nota: t, ...x});
-    if (A.l || B.l) return nota('un punto non è su un muro', {lib: B.l ? 'b' : 'a'});
+    if (A.l || B.l) return nota('un punto non è su un muro', {lib: A.l && B.l && bgVis(piano()) ? 'ab' : B.l ? 'b' : 'a'});   // sopra una stampa i due punti toccati restano lì
     // con una porta o una finestra il filo vale come il suo spigolo più vicino
     if (A.ap || B.ap) { const [o, f] = A.ap ? [A, B] : [B, A], c = (f.f.c || []).slice().sort((a, b) => C.dist(a.P, o.P) - C.dist(b.P, o.P))[0], q = c && qualeQuota(S, o, c); return q && q.t === 'p' ? q : nota('non corre lungo il muro dell’apertura'); }
     const z = traFili(S, A, B); if (!z) return nota('i due fili non sono uno di fronte all’altro');

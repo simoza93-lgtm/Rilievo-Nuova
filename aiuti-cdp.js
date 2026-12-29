@@ -5,7 +5,7 @@ module.exports = async (file = 'index.html') => {
   // la pagina bloccata in un ciclo non deve bloccare la prova
   setTimeout(() => { console.log('ROTTA tempo scaduto, ultimo passo: ' + x.passo); b.close().catch(() => 0); setTimeout(() => process.exit(1), 1500); }, +process.env.MAX || 100000).unref();
   p.on('pageerror', e => errs.push(e.stack.slice(0, 500))); p.on('dialog', d => d.accept());
-  const cdp = await ctx.newCDPSession(p), url = 'file:///' + path.resolve(__dirname, file).replace(/\\/g, '/').replace(/ /g, '%20'), ev = (f, a) => p.evaluate(f, a);
+  const cdp = await ctx.newCDPSession(p), url = /^http/.test(file) ? file : 'file:///' + path.resolve(__dirname, file).replace(/\\/g, '/').replace(/ /g, '%20'), ev = (f, a) => p.evaluate(f, a);
   x.ev = ev; x.pausa = ms => p.waitForTimeout(ms); x.esito = (ok, t) => { if (!ok) x.rosse++; console.log((ok ? 'OK   ' : 'ROTTA ') + t); };
   // un dito entro 350 ms dalla penna vale come palmo (mano.js): qui si aspetta, come farebbe la mano; Date.now() lo segna x.penna
   x.dito = async (X, Y) => { const m = 400 - (Date.now() - (x.tp || 0)); if (m > 0) await x.pausa(m); await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: X, y: Y}]}); await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await x.pausa(25); };
